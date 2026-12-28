@@ -56,7 +56,7 @@ OPNsense routes between VLANs. All management services bind to `10.10.20.10` and
 
 ### Install from a local checkout
 
-> **Private release candidate.** Keep credentials, backups and guest disks private.
+> Keep credentials, backups and guest disks private.
 
 On a fresh Proxmox host with Git installed, run these commands from the root of a trusted
 PrivateBox checkout that includes `--local`. Review the printed commit before approving.
@@ -74,9 +74,8 @@ See [local checkout details](bootstrap/README.md#local-checkouts) for transfer a
 
 ### Download Quickstart from GitHub
 
-> **Private candidate.** The commands below require anonymous GitHub access. While the repository is private,
-> the Quickstart URL returns HTTP 404. Copying the wrapper to Proxmox is insufficient because both Proxmox
-> and the new Debian guest fetch their own commits. Wait for the public download check to pass before installing.
+Both the Proxmox host and the new Debian guest need internet access to GitHub.
+Quickstart downloads a pinned installer commit. The guest downloads the matching playbooks for Semaphore.
 
 Use a fresh Proxmox VE host. As root, download and inspect the installer.
 

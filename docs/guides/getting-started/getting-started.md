@@ -32,12 +32,10 @@ flowchart LR
 
 ## 3. Run the bootstrap
 
-For an authorized private lab, follow the [local checkout instructions](../../../README.md#install-from-a-local-checkout).
-The following download instructions apply to public installations.
+To install from a Git checkout, follow the [local checkout instructions](../../../README.md#install-from-a-local-checkout).
 
-> **Private candidate.** The commands below require anonymous GitHub access. While the repository is private,
-> the Quickstart URL returns HTTP 404. Copying the wrapper to Proxmox is insufficient because both Proxmox
-> and the new Debian guest fetch their own commits. Wait for the public download check to pass before installing.
+Both the Proxmox host and the new Debian guest need internet access to GitHub.
+Quickstart downloads a pinned installer commit. The guest downloads the matching playbooks for Semaphore.
 
 SSH into the Proxmox host as root and inspect the installer.
 
