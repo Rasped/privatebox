@@ -4,6 +4,9 @@
 
 ### Nano installer for new Proxmox VE 9 hosts
 
+- Each `.lan` service has its own certificate name, so browsers that trust the local Caddy authority accept all six addresses. `opnsense.lan` now goes through Caddy like the others, and its login form works there.
+- Portainer creates its admin account when it first starts. Earlier installers skipped this step and left Portainer locked.
+- Rerunning the AdGuard deployment replaces outdated PrivateBox DNS answers and keeps your own.
 - New firewalls retain local logs across restarts and collect aggregate health graphs. Log rotation keeps up to 30 files per category with a 10 MiB rotation threshold. Temporary files stay in RAM.
 - Quickstart now previews changes with `--dry-run`, requires confirmation or `--yes` and checks for occupied guest IDs before installation.
 - `--local` uses the checkout's committed HEAD for both bootstrap and Semaphore. Uncommitted files stay on the host.

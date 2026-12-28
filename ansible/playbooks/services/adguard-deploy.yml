@@ -548,6 +548,36 @@
                 file: ../../templates/adguard/dns-rewrites.yml
                 name: dns_rewrites
 
+            - name: Get existing DNS rewrites
+              uri:
+                url: "https://{{ ansible_default_ipv4.address }}:{{ custom_web_port }}/control/rewrite/list"
+                validate_certs: no
+                method: GET
+                user: "{{ adguard_admin_username }}"
+                password: "{{ adguard_admin_password }}"
+                force_basic_auth: true
+                status_code: 200
+              register: existing_rewrites
+
+            # AdGuard returns every answer for a name, so a stale one must be removed
+            - name: Remove outdated answers for PrivateBox .lan domains
+              uri:
+                url: "https://{{ ansible_default_ipv4.address }}:{{ custom_web_port }}/control/rewrite/delete"
+                validate_certs: no
+                method: POST
+                user: "{{ adguard_admin_username }}"
+                password: "{{ adguard_admin_password }}"
+                force_basic_auth: true
+                body_format: json
+                body: "{{ item }}"
+                status_code: 200
+              loop: "{{ existing_rewrites.json | default([], true) }}"
+              loop_control:
+                label: "{{ item.domain }} → {{ item.answer }}"
+              when:
+                - item.domain in (dns_rewrites.rewrites | map(attribute='domain') | list)
+                - item.answer != (dns_rewrites.rewrites | selectattr('domain', 'equalto', item.domain) | first).answer
+
             - name: Configure DNS rewrites for .lan domains
               uri:
                 url: "https://{{ ansible_default_ipv4.address }}:{{ custom_web_port }}/control/rewrite/add"
@@ -565,7 +595,10 @@
               loop: "{{ dns_rewrites.rewrites }}"
               loop_control:
                 label: "{{ item.domain }} → {{ item.answer }}"
-              ignore_errors: true  # Ignore if rewrite already exists
+              when: >-
+                existing_rewrites.json | default([], true)
+                | selectattr('domain', 'equalto', item.domain)
+                | selectattr('answer', 'equalto', item.answer) | list | length == 0
 
         - name: Verify DNS configuration
           block:

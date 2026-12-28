@@ -209,6 +209,9 @@
           {% if service.protocol == 'https' %}
                   reverse_proxy https://{{ service.target }} {
                       header_up Host {upstream_hostport}
+          {% if service.name == 'opnsense' %}
+                      header_up Referer "^https://opnsense\.{{ ddns_domain | regex_escape }}(/|$)" "https://{{ service.target }}$1"
+          {% endif %}
                       header_up X-Real-IP {remote_host}
                       header_up X-Forwarded-For {remote_host}
                       header_up X-Forwarded-Proto {scheme}

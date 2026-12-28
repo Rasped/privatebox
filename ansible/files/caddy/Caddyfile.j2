@@ -29,6 +29,9 @@ http:// {
     redir @lan_domains https://{host}{uri} permanent
 }
 
+# Do not add a *.lan site. Caddy would serve its wildcard certificate for every
+# name below, and clients reject wildcards directly under a top-level domain.
+
 # PrivateBox Dashboard
 privatebox.lan {
     tls internal
@@ -118,6 +121,9 @@ opnsense.lan {
 
     reverse_proxy https://10.10.20.1 {
         header_up Host {upstream_hostport}
+        # OPNsense rejects a Referer that does not match its own address.
+        # Translate only this site's origin so foreign referers stay rejected.
+        header_up Referer "^https://opnsense\.lan(/|$)" "https://10.10.20.1$1"
         header_up X-Real-IP {remote_host}
         header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto {scheme}
@@ -152,10 +158,4 @@ proxmox.lan {
         -Server
         X-Content-Type-Options nosniff
     }
-}
-
-# Catch-all for undefined .lan services
-*.lan {
-    tls internal
-    respond "Service not configured" 404
 }

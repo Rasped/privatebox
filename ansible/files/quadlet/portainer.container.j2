@@ -20,12 +20,13 @@ Volume=/run/podman/podman.sock:/var/run/docker.sock:z
 Volume={{ portainer_data_dir }}:/data:{{ volume_mount_options | default('Z') }}
 Volume=snippets:/snippets:{{ volume_mount_options | default('Z') }}
 Volume=/etc/privatebox/certs:/certs:ro,z
+Volume={{ portainer_admin_password_file }}:/run/portainer-admin-password:ro,Z
 
 # Environment variables
 Environment="TZ={{ timezone | default('UTC') }}"
 
 # Container arguments for SSL
-Exec=--ssl --sslcert /certs/privatebox.crt --sslkey /certs/privatebox.key
+Exec=--ssl --sslcert /certs/privatebox.crt --sslkey /certs/privatebox.key --admin-password-file /run/portainer-admin-password
 
 # Security settings
 SecurityLabelDisable={{ container_security_label_disable | default('false') | lower }}
