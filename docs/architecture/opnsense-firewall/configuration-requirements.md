@@ -212,6 +212,10 @@ VPN is optional and configured in OPNsense. PrivateBox does not automate VPN set
 - **Network Interfaces**: Disable LRO, enable VLAN hardware filtering
 
 ### IPv6 configuration
+
+The Nano installer provisions IPv4 only. It leaves WAN DHCPv6 and router advertisements off.
+The following IPv6 design requires separate VLAN isolation and prefix delegation tests before deployment.
+
 - **WAN**: Track interface (get prefix from ISP)
 - **LAN VLANs**: DHCPv6 with prefix delegation
 - **Privacy Extensions**: Enabled
@@ -241,7 +245,7 @@ If enabled by user:
 
 ### Logging
 - **Firewall Logs**: Enabled for denied packets
-- **Retention**: 30 days local
+- Local logs persist across reboots. Retain up to 30 files per category and rotate above 10 MiB. Heavy traffic can shorten the 30-day target.
 - **Remote Logging**: Optional syslog to Management VM
 - **Privacy**: No DNS query logging
 

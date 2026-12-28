@@ -4,6 +4,7 @@
 
 ### Nano installer for new Proxmox VE 9 hosts
 
+- New firewalls retain local logs across restarts and collect aggregate health graphs. Log rotation keeps up to 30 files per category with a 10 MiB rotation threshold. Temporary files stay in RAM.
 - Quickstart now previews changes with `--dry-run`, requires confirmation or `--yes` and checks for occupied guest IDs before installation.
 - `--local` uses the checkout's committed HEAD for both bootstrap and Semaphore. Uncommitted files stay on the host.
 - The firewall uses the signed OPNsense 26.7 Nano image. Each installation generates its own console password, Trusted SSH key and privileged API credential. See [management and recovery](docs/architecture/deployment-automation/bootstrap-flow.md#phase-2-opnsense-deployment).

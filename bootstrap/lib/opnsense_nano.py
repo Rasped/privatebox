@@ -124,6 +124,24 @@ def networks(root):
         # Local-only networks rely on the default deny after DNS and NTP.
 
 
+def configure_reporting(root):
+    """Use persistent system logs and aggregate health history on the Nano VM disk."""
+    system = root.find("system")
+    models = root.find("OPNsense")
+    ram_logs = system.findall("use_mfs_var")
+    require(len(ram_logs) == 1 and system.find("use_mfs_tmp") is not None
+            and models.find("Syslog") is None and models.find("SystemHealth") is None
+            and root.find("rrd") is None and root.find("syslog") is None,
+            "Unexpected Nano factory logging or reporting configuration")
+    # Nano checks for the presence of the element, even if its value is zero.
+    system.remove(ram_logs[0])
+    syslog = ET.SubElement(models, "Syslog", version="1.0.2")
+    add(syslog, "general", enabled="1", loglocal="1", maxpreserve="30", maxfilesize="10")
+    # Pin the 26.7 model version so the legacy rrd/enable migration cannot turn it off.
+    health = ET.SubElement(models, "SystemHealth", version="1.0.0")
+    add(health, "enabled").text = "1"
+
+
 def seed(factory, password_hash, public):
     root = ET.fromstring(factory)
     require(root.tag == "opnsense" and len(root.findall("system/user")) == 1
@@ -147,6 +165,7 @@ def seed(factory, password_hash, public):
     add(gui, "interfaces").text = "lan,opt1"
     add(gui, "noantilockout").text = "1"
     add(gui, "disablehttpredirect").text = "1"
+    configure_reporting(root)
     networks(root)
     resolver = add(root.find("OPNsense"), "unboundplus")
     add(resolver, "general", enabled="1", port="53", active_interface="lan,opt1", dnssec="1")
@@ -260,6 +279,9 @@ def import_seed(console, work):
 
 
 def verify_console(console, final):
+    devices = console.run("stat -f %d / /var/log").splitlines()
+    require(len(devices) == 2 and devices[0].isdigit() and devices[0] == devices[1],
+            "Firewall logs are not on the persistent root filesystem")
     require("inet 10.10.10.1 netmask 0xffffff00" in console.run("ifconfig vtnet1"), "Incorrect LAN")
     vlan = console.run("ifconfig " + VLAN)
     require("inet 10.10.20.1 netmask 0xffffff00" in vlan and "vlan: 20 " in vlan and

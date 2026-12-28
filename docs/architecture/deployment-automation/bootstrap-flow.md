@@ -175,6 +175,16 @@ The preview checks the platform, VM ID, bridges, address, storage and dependenci
 4. An offline cold boot checks the configured NICs, packet filter, management listeners, effective SSH policy and SSH host key. The next boot connects only the LAN. Source-restricted SSH from Proxmox at `10.10.20.20` checks the peer MAC and pinned host identity. It creates the API credential, pins the HTTPS public key, and changes the live configuration to allow SSH from Trusted only.
 5. The final boot connects WAN. The installer checks the handoff and removes the temporary private key. The Services gateway and authenticated API must work before autostart and `/var/log/privatebox/opnsense-100.deployed` are enabled. The Nano Semaphore jobs verify the API, register its secrets and check the resolver without copying the operator key.
 
+**Firewall logs and health graphs.** New installations keep OPNsense logs on the VM disk across reboots.
+Temporary files in `/tmp` stay in RAM. Under **System → Settings → Logging**, local rotation keeps
+30 files per log category and rotates files above 10 MiB. This targets about 30 days at daily rotation.
+Busy logs can cover fewer days. Rotation runs periodically, so the threshold is not a disk quota.
+Protect the VM disk and its backups because logs may include network addresses and device activity.
+
+**Reporting → Health** shows aggregate system and interface history after the first collection cycles.
+The installer enables the RRD collector and leaves DNS query reporting and NetFlow off.
+These defaults apply to fresh installations. Existing firewalls keep their settings.
+
 **Management and recovery.** Keep `/etc/privatebox/opnsense/` on Proxmox private. The `console` file contains the independent root password for console and HTTPS login. The `trusted` private key allows privileged noninteractive SSH commands from Trusted to `10.10.10.1`. Copy it only over a secure channel to a protected operator account. Use the accompanying `known_hosts` file with `HostKeyAlias=privatebox-fw` and strict checking. The API credential in `api.json` is privileged. Treat the Semaphore environment as sensitive. After an intentional firewall certificate change, verify its new public key independently before updating `api.pin`.
 
 **If deployment fails**, inspect the Proxmox task history, the guest and `/var/log/privatebox/opnsense-100-deployment.log`. Substitute your selected VM ID. Keep any incomplete guest isolated. Review attached media and the credential directory before retrying. An interrupted import can leave a private seed ISO behind. The installer never destroys a guest automatically. The `--resume` checkpoint is only available after management VM provisioning.

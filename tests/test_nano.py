@@ -11,10 +11,10 @@ import xml.etree.ElementTree as ET
 from bootstrap.lib import opnsense_nano as nano
 
 FACTORY = b"""<opnsense><trigger_initial_wizard/><system>
-<hostname>factory</hostname><primaryconsole>serial</primaryconsole><serialspeed>115200</serialspeed>
+<use_mfs_tmp/><use_mfs_var/><hostname>factory</hostname><primaryconsole>serial</primaryconsole><serialspeed>115200</serialspeed>
 <user><name>root</name><password>factory</password></user><ssh><group>admins</group></ssh>
 <webgui><protocol>https</protocol></webgui></system>
-<interfaces><wan><if>mismatch1</if><ipaddr>dhcp</ipaddr><ipaddrv6>dhcp6</ipaddrv6></wan>
+<interfaces><wan><if>mismatch1</if><ipaddr>dhcp</ipaddr><ipaddrv6>dhcp6</ipaddrv6><dhcp6-ia-pd-len>56</dhcp6-ia-pd-len></wan>
 <lan><if>mismatch0</if></lan></interfaces><dnsmasq/><OPNsense><Firewall><Filter><rules>
 <rule><enabled>1</enabled><quick>1</quick><interface>lan</interface>
 <direction>in</direction><protocol>any</protocol><destination_net>any</destination_net></rule>
@@ -27,6 +27,44 @@ class NanoTests(unittest.TestCase):
         self.xml = nano.seed(FACTORY, "new-hash", "ssh-ed25519 first")
         self.root = ET.fromstring(self.xml)
         self.rules = self.root.findall("OPNsense/Firewall/Filter/rules/rule")
+
+    def test_persistent_logging_and_health_survive_handoff(self):
+        final = ET.fromstring(nano.handoff(self.xml, "ssh-ed25519 second"))
+        for tree in (self.root, final):
+            self.assertIsNone(tree.find("system/use_mfs_var"))
+            self.assertIsNotNone(tree.find("system/use_mfs_tmp"))
+            logs = tree.find("OPNsense/Syslog")
+            self.assertEqual(logs.get("version"), "1.0.2")
+            self.assertEqual({e.tag: e.text for e in logs.find("general")}, {
+                "enabled": "1", "loglocal": "1", "maxpreserve": "30", "maxfilesize": "10",
+            })
+            health = tree.find("OPNsense/SystemHealth")
+            self.assertEqual(health.get("version"), "1.0.0")
+            self.assertEqual(health.findtext("enabled"), "1")
+            self.assertIsNone(tree.find("OPNsense/Netflow"))
+            self.assertIsNone(tree.find("dnsmasq/log_queries"))
+
+    def test_refuse_unexpected_reporting_models(self):
+        for changed in (FACTORY.replace(b"<use_mfs_var/>", b""),
+                        FACTORY.replace(b"<use_mfs_tmp/>", b""),
+                        FACTORY.replace(b"<OPNsense>", b"<OPNsense><Syslog/>"),
+                        FACTORY.replace(b"<OPNsense>", b"<OPNsense><SystemHealth/>"),
+                        FACTORY.replace(b"<OPNsense>", b"<rrd/><OPNsense>")):
+            with self.assertRaisesRegex(nano.Failure, "logging or reporting"):
+                nano.seed(changed, "new-hash", "ssh-ed25519 first")
+
+    def test_refuse_volatile_or_unidentified_log_storage(self):
+        for result in ("1\n2", "", "error\nerror"):
+            console = unittest.mock.Mock()
+            console.run.return_value = result
+            with self.assertRaisesRegex(nano.Failure, "persistent root"):
+                nano.verify_console(console, final=True)
+
+    def test_ipv4_only_network_policy(self):
+        self.assertIsNone(self.root.find("interfaces/wan/ipaddrv6"))
+        self.assertIsNone(self.root.find("interfaces/wan/dhcp6-ia-pd-len"))
+        self.assertEqual(self.root.findtext("dnsmasq/dhcp/enable_ra"), "0")
+        self.assertTrue(all(rule.findtext("ipprotocol") == "inet" for rule in self.rules))
 
     def test_device_assignments(self):
         self.assertEqual(self.root.findtext("interfaces/wan/if"), "vtnet0")
