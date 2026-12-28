@@ -1,0 +1,422 @@
+---
+- name: "Caddy 1: Deploy Reverse Proxy Service"
+  hosts: privatebox-management
+  become: true
+  gather_facts: true
+
+  vars:
+    service_name: "Caddy"
+    service_description: "Reverse proxy for PrivateBox services"
+    service_tag: "caddy"
+
+    # Caddy default configuration
+    caddy_image: "caddy-custom"
+    caddy_version: "latest"
+    caddy_http_port: 80
+    caddy_https_port: 443
+    caddy_config_dir: "/opt/caddy"
+    caddy_data_dir: "/opt/caddy/data"
+    caddy_config_storage_dir: "/opt/caddy/config"
+
+    # Default values for hands-off deployment
+    confirm_deploy: true
+
+    # Quadlet configuration
+    use_system_quadlet: true
+    quadlet_system_path: "/etc/containers/systemd"
+
+    # Container runtime configuration
+    container_image_registry: "localhost"
+    volume_mount_options: "Z"
+    timezone: "UTC"
+    container_security_label_disable: false
+    container_no_new_privileges: true
+    container_drop_capabilities: []
+
+    # Health check configuration
+    health_check_interval: "30s"
+    health_check_retries: 3
+    health_check_start_period: "60s"
+    health_check_timeout: "10s"
+
+    # Container management configuration
+    container_log_driver: "journald"
+    container_pull_policy: "missing"
+    container_restart_policy: "always"
+    container_restart_sec: 30
+
+    # Systemd configuration
+    systemd_timeout_start_sec: 900
+    systemd_timeout_stop_sec: 90
+
+  tasks:
+    # Pre-deployment validation
+    - name: "{{ service_name }} - Pre-deployment checks"
+      when: confirm_deploy | bool
+      tags: [caddy, preflight]
+      block:
+        - name: Check system requirements
+          assert:
+            that:
+              - ansible_distribution in ["Ubuntu", "Debian"]
+              - >
+                (ansible_distribution == "Ubuntu" and ansible_distribution_version is version('22.04', '>=')) or
+                (ansible_distribution == "Debian" and ansible_distribution_major_version | int >= 12)
+            fail_msg: "This playbook requires Ubuntu 22.04+, Debian 12+, or Debian 13+"
+            success_msg: "✓ OS requirements met: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+
+        - name: Display deployment header
+          debug:
+            msg:
+              - "=========================================="
+              - "     CADDY REVERSE PROXY DEPLOYMENT"
+              - "=========================================="
+              - "Service: {{ service_name }}"
+              - "Description: {{ service_description }}"
+              - "Target: {{ inventory_hostname }}"
+              - "HTTP Port: {{ caddy_http_port }}"
+              - "HTTPS Port: {{ caddy_https_port }}"
+
+        - name: Check if Podman is installed
+          command: which podman
+          register: podman_check
+          changed_when: false
+          failed_when: false
+
+        - name: Validate Podman installation
+          assert:
+            that:
+              - podman_check.rc == 0
+            fail_msg: "Podman is not installed. Please install Podman first."
+            success_msg: "✓ Podman is available"
+
+        - name: Check port availability
+          block:
+            - name: Check if HTTP port is available
+              wait_for:
+                host: "{{ ansible_default_ipv4.address }}"
+                port: "{{ caddy_http_port }}"
+                state: stopped
+                timeout: 1
+              register: http_port_check
+              failed_when: false
+
+            - name: Check if HTTPS port is available
+              wait_for:
+                host: "{{ ansible_default_ipv4.address }}"
+                port: "{{ caddy_https_port }}"
+                state: stopped
+                timeout: 1
+              register: https_port_check
+              failed_when: false
+
+            - name: Display port warnings
+              debug:
+                msg: "WARNING: Port {{ item.port }} appears to be in use. Service may fail to start."
+              when: item.check.failed is defined and not item.check.failed
+              loop:
+                - { port: "{{ caddy_http_port }}", check: "{{ http_port_check }}" }
+                - { port: "{{ caddy_https_port }}", check: "{{ https_port_check }}" }
+
+    # Build Caddy with DNS plugins
+    - name: "{{ service_name }} - Build Caddy with DNS plugins"
+      tags: [caddy, build]
+      block:
+        - name: Check if Go is installed
+          command: which go
+          register: go_check
+          changed_when: false
+          failed_when: false
+
+        - name: Install Go
+          when: go_check.rc != 0
+          block:
+            - name: Download Go binary
+              get_url:
+                url: "https://go.dev/dl/go1.25.2.linux-amd64.tar.gz"
+                dest: "/tmp/go1.25.2.linux-amd64.tar.gz"
+                mode: '0644'
+
+            - name: Remove old Go installation
+              file:
+                path: /usr/local/go
+                state: absent
+
+            - name: Extract Go binary
+              unarchive:
+                src: "/tmp/go1.25.2.linux-amd64.tar.gz"
+                dest: /usr/local
+                remote_src: yes
+
+            - name: Add Go to PATH
+              lineinfile:
+                path: /etc/profile.d/go.sh
+                line: 'export PATH=$PATH:/usr/local/go/bin'
+                create: yes
+                mode: '0644'
+
+        - name: Check if custom Caddy already exists
+          stat:
+            path: /usr/local/bin/caddy-custom
+          register: custom_caddy_check
+
+        - name: Build custom Caddy with DNS plugins
+          when: not custom_caddy_check.stat.exists
+          block:
+            - name: Install xcaddy
+              shell: |
+                export PATH=$PATH:/usr/local/go/bin
+                export GOPATH=/root/go
+                go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+              args:
+                creates: /root/go/bin/xcaddy
+
+            - name: Build Caddy with DNS provider plugins
+              shell: |
+                export PATH=$PATH:/usr/local/go/bin:/root/go/bin
+                export GOPATH=/root/go
+                cd /tmp
+                xcaddy build \
+                  --with github.com/caddy-dns/desec \
+                  --with github.com/caddy-dns/dynu \
+                  --with github.com/caddy-dns/cloudflare \
+                  --with github.com/caddy-dns/duckdns
+              args:
+                creates: /tmp/caddy
+
+            - name: Install custom Caddy binary
+              copy:
+                src: /tmp/caddy
+                dest: /usr/local/bin/caddy-custom
+                mode: '0755'
+                remote_src: yes
+
+            - name: Verify custom Caddy build
+              command: /usr/local/bin/caddy-custom version
+              register: caddy_build_result
+              changed_when: false
+
+            - name: Display Caddy version
+              debug:
+                msg: "Custom Caddy built successfully: {{ caddy_build_result.stdout }}"
+
+        - name: Create build directory for custom image
+          file:
+            path: /opt/caddy-build
+            state: directory
+            mode: '0755'
+
+        - name: Copy custom Caddy binary to build directory
+          copy:
+            src: /usr/local/bin/caddy-custom
+            dest: /opt/caddy-build/caddy
+            mode: '0755'
+            remote_src: yes
+
+        - name: Create Dockerfile for custom Caddy image
+          copy:
+            content: |
+              FROM docker.io/caddy:2-alpine
+              COPY caddy /usr/bin/caddy
+            dest: /opt/caddy-build/Dockerfile
+            mode: '0644'
+
+        - name: Build custom Caddy container image
+          command: podman build -t localhost/caddy-custom:latest /opt/caddy-build
+          register: image_build
+          changed_when: "'COMMIT localhost/caddy-custom:latest' in image_build.stdout"
+
+        - name: Display image build result
+          debug:
+            msg: "Custom Caddy image built successfully with DNS plugins"
+
+    # Directory structure setup
+    - name: "{{ service_name }} - Create directory structure"
+      tags: [caddy, setup]
+      block:
+        - name: Create Caddy directories
+          file:
+            path: "{{ item }}"
+            state: directory
+            mode: '0755'
+            owner: root
+            group: root
+          loop:
+            - "{{ caddy_config_dir }}"
+            - "{{ caddy_data_dir }}"
+            - "{{ caddy_config_storage_dir }}"
+            - "{{ quadlet_system_path }}"
+
+        - name: Ensure DynDNS env file exists
+          copy:
+            content: "# Placeholder - populated by DynDNS playbook\n"
+            dest: /etc/privatebox/ddns-config.env
+            owner: root
+            group: root
+            mode: '0600'
+            force: no
+
+        - name: Deploy Caddyfile configuration
+          template:
+            src: ../../files/caddy/Caddyfile.j2
+            dest: "{{ caddy_config_dir }}/Caddyfile"
+            owner: root
+            group: root
+            mode: '0644'
+          register: caddyfile_deployed
+
+        - name: Validate Caddyfile syntax
+          debug:
+            msg: "Caddyfile deployed. Syntax validation will happen on container start."
+
+    # Container deployment
+    - name: "{{ service_name }} - Deploy container"
+      tags: [caddy, deploy]
+      block:
+        - name: Verify custom Caddy image exists
+          command: podman image exists {{ container_image_registry }}/{{ caddy_image }}:{{ caddy_version }}
+          register: image_check
+          changed_when: false
+          failed_when: image_check.rc != 0
+
+        - name: Display image status
+          debug:
+            msg: "Custom Caddy image ready: {{ container_image_registry }}/{{ caddy_image }}:{{ caddy_version }}"
+
+        - name: Deploy Quadlet unit file
+          template:
+            src: ../../files/quadlet/caddy.container.j2
+            dest: "{{ quadlet_system_path }}/caddy.container"
+            owner: root
+            group: root
+            mode: '0644'
+          register: quadlet_deployed
+
+        - name: Reload systemd daemon
+          systemd:
+            daemon_reload: true
+          when: quadlet_deployed.changed or caddyfile_deployed.changed
+
+    # Service management
+    - name: "{{ service_name }} - Start and enable service"
+      tags: [caddy, service]
+      block:
+        - name: Enable Caddy service
+          systemd:
+            name: caddy.service
+            enabled: yes
+
+        - name: Restart Caddy service (config changed)
+          systemd:
+            name: caddy.service
+            state: restarted
+          register: service_started
+          when: quadlet_deployed.changed or caddyfile_deployed.changed
+
+        - name: Start Caddy service
+          systemd:
+            name: caddy.service
+            state: started
+          register: service_started
+          when: not (quadlet_deployed.changed or caddyfile_deployed.changed)
+
+        - name: Wait for Caddy health endpoint
+          uri:
+            url: "http://{{ ansible_default_ipv4.address }}:{{ caddy_http_port }}/health"
+            method: GET
+            status_code: 200
+            timeout: 10
+          register: health_check
+          retries: 6
+          delay: 5
+          until: health_check.status == 200
+
+    # Post-deployment verification
+    - name: "{{ service_name }} - Verify deployment"
+      tags: [caddy, verify]
+      block:
+        - name: Get service status
+          systemd:
+            name: caddy.service
+          register: service_status
+
+        - name: Display service status
+          debug:
+            msg:
+              - "Service: caddy.service"
+              - "Active: {{ service_status.status.ActiveState }}"
+              - "Running: {{ service_status.status.SubState }}"
+
+        - name: Test Homer proxy
+          uri:
+            url: "https://{{ ansible_default_ipv4.address }}/health"
+            method: GET
+            validate_certs: no
+            status_code: [200, 404]
+            timeout: 10
+          register: homer_test
+          failed_when: false
+
+        - name: Display deployment summary
+          debug:
+            msg:
+              - ""
+              - "=========================================="
+              - "     DEPLOYMENT SUCCESS"
+              - "=========================================="
+              - ""
+              - "Caddy is now running on {{ ansible_default_ipv4.address }}"
+              - ""
+              - "Access URLs (.lan domains):"
+              - "  - privatebox.lan (PrivateBox Dashboard)"
+              - "  - portainer.lan (Container Management)"
+              - "  - semaphore.lan (Ansible Automation)"
+              - "  - adguard.lan (DNS & Ad Blocking)"
+              - "  - opnsense.lan (Firewall & Router)"
+              - "  - proxmox.lan (Hypervisor)"
+              - ""
+              - "Health Check:"
+              - "  - http://{{ ansible_default_ipv4.address }}/health"
+              - ""
+              - "Configuration:"
+              - "  - Caddyfile: {{ caddy_config_dir }}/Caddyfile"
+              - "  - Data: {{ caddy_data_dir }}"
+              - "  - Config: {{ caddy_config_storage_dir }}"
+              - ""
+              - "Service Management:"
+              - "  - systemctl status caddy.service"
+              - "  - systemctl restart caddy.service"
+              - "  - journalctl -u caddy.service -f"
+              - ""
+              - "Next Steps:"
+              - "  1. Add DNS records for *.lan domains → {{ ansible_default_ipv4.address }}"
+              - "  2. Access services via https://privatebox.lan"
+              - "  3. Accept self-signed certificate on first visit"
+              - ""
+
+    - name: Save deployment info
+      copy:
+        content: |
+          Caddy Deployment Information
+          =====================================
+          Deployed: {{ ansible_date_time.iso8601 }}
+          Host: {{ inventory_hostname }}
+
+          Access URLs:
+          - Health Check: http://{{ ansible_default_ipv4.address }}/health
+          - PrivateBox Dashboard: https://privatebox.lan
+          - Portainer: https://portainer.lan
+          - Semaphore: https://semaphore.lan
+          - AdGuard: https://adguard.lan
+          - OPNsense: https://opnsense.lan
+          - Proxmox: https://proxmox.lan
+
+          Service: caddy.service
+          Container: caddy
+
+          Configuration:
+          Caddyfile: {{ caddy_config_dir }}/Caddyfile
+          Data: {{ caddy_data_dir }}
+          Config: {{ caddy_config_storage_dir }}
+        dest: "/opt/privatebox/deployment-info-caddy.txt"
+        mode: '0644'
