@@ -142,7 +142,7 @@ bash quickstart.sh --yes           # Required for unattended installation. Keeps
 bash quickstart.sh --no-cleanup    # Retain this run's private checkout.
 bash quickstart.sh --verbose       # Show detailed bootstrap output.
 bash quickstart.sh --branch main   # Follow the development branch explicitly.
-bash quickstart.sh --commit d83edc4ef7d3bbc4dfb54a0a2f43630043558b4c
+bash quickstart.sh --commit 42f3898de8c57425e7d1b500c6d29c3cc4bc755b
 ```
 
 Use `--tag NAME` only with a full PrivateBox release tag.
