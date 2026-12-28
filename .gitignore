@@ -1,0 +1,61 @@
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Editor directories and files
+.idea/
+.vscode/
+.obsidian/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.env
+
+# Ansible
+*.retry
+.vault_pass
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.tmp/
+.temp/
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Configuration overrides (local development)
+bootstrap/config/privatebox.conf
+
+# OPNsense exports may contain private keys and password hashes.
+/ansible/files/opnsense/config*.xml*
+!/ansible/files/opnsense/config-custom.xml
+/ansible/templates/opnsense/config*.xml*
+/bootstrap/configs/opnsense/config*.xml*
+/opnsense-config*.xml*
+
+# Workstation settings and private review material
+.claude/
+/OPEN_SOURCE_READINESS.md
+/CLAUDE.md

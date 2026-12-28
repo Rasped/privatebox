@@ -1,0 +1,334 @@
+{
+  "version": "1.0.0",
+  "last_updated": "2025-10-26",
+  "description": "Complete asset manifest for PrivateBox offline recovery and factory provisioning",
+  "container_images": {
+    "description": "Container images required for all services. Pull from registry and save as .tar files.",
+    "base_images": [
+      {
+        "name": "portainer",
+        "registry": "docker.io",
+        "image": "portainer/portainer-ce",
+        "tag": "latest",
+        "filename": "portainer-ce-latest.tar",
+        "command": "podman pull docker.io/portainer/portainer-ce:latest && podman save -o portainer-ce-latest.tar docker.io/portainer/portainer-ce:latest"
+      },
+      {
+        "name": "adguard",
+        "registry": "docker.io",
+        "image": "adguard/adguardhome",
+        "tag": "latest",
+        "filename": "adguard-home-latest.tar",
+        "command": "podman pull docker.io/adguard/adguardhome:latest && podman save -o adguard-home-latest.tar docker.io/adguard/adguardhome:latest"
+      },
+      {
+        "name": "homer",
+        "registry": "docker.io",
+        "image": "b4bz/homer",
+        "tag": "latest",
+        "filename": "homer-latest.tar",
+        "command": "podman pull docker.io/b4bz/homer:latest && podman save -o homer-latest.tar docker.io/b4bz/homer:latest"
+      },
+      {
+        "name": "semaphore-base",
+        "registry": "docker.io",
+        "image": "semaphoreui/semaphore",
+        "tag": "latest",
+        "filename": "semaphore-base-latest.tar",
+        "command": "podman pull docker.io/semaphoreui/semaphore:latest && podman save -o semaphore-base-latest.tar docker.io/semaphoreui/semaphore:latest",
+        "note": "Base image for custom Semaphore build (adds proxmoxer)"
+      },
+      {
+        "name": "caddy-base",
+        "registry": "docker.io",
+        "image": "caddy",
+        "tag": "2-alpine",
+        "filename": "caddy-base-2-alpine.tar",
+        "command": "podman pull docker.io/caddy:2-alpine && podman save -o caddy-base-2-alpine.tar docker.io/caddy:2-alpine",
+        "note": "Base image for custom Caddy build (adds DNS plugins)"
+      }
+    ]
+  },
+  "vm_images": {
+    "description": "Debian cloud image",
+    "images": [
+      {
+        "name": "debian-cloud-image",
+        "filename": "debian-13-genericcloud-amd64.qcow2",
+        "url": "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
+        "format": "qcow2",
+        "size_estimate": "400MB",
+        "command": "wget -O debian-13-genericcloud-amd64.qcow2 https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
+        "note": "Management VM (9000) base image"
+      }
+    ]
+  },
+  "proxmox_packages": {
+    "description": "Proxmox VE packages for converting Debian 13 to Proxmox VE (offline installation)",
+    "repository_config": {
+      "name": "Proxmox VE No-Subscription Repository",
+      "uri": "http://download.proxmox.com/debian/pve",
+      "suite": "trixie",
+      "components": "pve-no-subscription",
+      "file_format": "deb822",
+      "file_path": "/etc/apt/sources.list.d/pve-install-repo.sources",
+      "content": "Types: deb\nURIs: http://download.proxmox.com/debian/pve\nSuites: trixie\nComponents: pve-no-subscription\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg"
+    },
+    "gpg_key": {
+      "name": "Proxmox Archive Keyring",
+      "url": "https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg",
+      "destination": "/usr/share/keyrings/proxmox-archive-keyring.gpg",
+      "sha256": "136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45",
+      "md5": "77c8b1166d15ce8350102ab1bca2fcbf",
+      "command": "wget -O /usr/share/keyrings/proxmox-archive-keyring.gpg https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg"
+    },
+    "required_packages": [
+      {
+        "name": "proxmox-default-kernel",
+        "description": "Proxmox VE kernel (replaces Debian kernel)",
+        "install_order": 1,
+        "requires_reboot": true,
+        "note": "Must be installed first and system rebooted before installing proxmox-ve"
+      },
+      {
+        "name": "proxmox-ve",
+        "description": "Proxmox VE meta-package",
+        "install_order": 2,
+        "requires_reboot": false,
+        "note": "Main Proxmox VE package, installs all core components"
+      },
+      {
+        "name": "postfix",
+        "description": "Mail transfer agent",
+        "install_order": 3,
+        "requires_reboot": false,
+        "note": "Required for system notifications"
+      },
+      {
+        "name": "open-iscsi",
+        "description": "iSCSI support",
+        "install_order": 4,
+        "requires_reboot": false,
+        "note": "Required for network storage"
+      },
+      {
+        "name": "chrony",
+        "description": "NTP time synchronization",
+        "install_order": 5,
+        "requires_reboot": false,
+        "note": "Alternative: systemd-timesyncd or ntpsec"
+      }
+    ],
+    "packages_to_remove": [
+      {
+        "name": "linux-image-amd64",
+        "reason": "Debian default kernel meta-package (conflicts with Proxmox kernel)",
+        "remove_after": "proxmox-ve installation complete"
+      },
+      {
+        "name": "linux-image-6.12*",
+        "reason": "Debian kernel (wildcarded)",
+        "remove_after": "proxmox-ve installation complete"
+      },
+      {
+        "name": "os-prober",
+        "reason": "Prevents issues with boot loader updates",
+        "optional": true,
+        "remove_after": "proxmox-ve installation complete"
+      }
+    ],
+    "offline_deployment": {
+      "description": "For offline installation, download all packages and dependencies to local repository",
+      "method": "apt-mirror or apt-offline",
+      "commands": [
+        "# On internet-connected machine:",
+        "apt-get update",
+        "apt-get install --download-only proxmox-default-kernel proxmox-ve postfix open-iscsi chrony",
+        "# Packages downloaded to: /var/cache/apt/archives/",
+        "",
+        "# Alternative: Create local Proxmox mirror",
+        "apt-mirror (requires custom apt-mirror configuration for Proxmox repo)"
+      ],
+      "estimated_size": "~2GB (all packages + dependencies)",
+      "note": "Exact package list varies based on Debian installation. Use 'apt-cache depends' to enumerate all dependencies."
+    },
+    "installation_sequence": {
+      "description": "Correct order for converting Debian 13 to Proxmox VE",
+      "steps": [
+        "1. Install Debian 13 (standard system utilities + SSH only)",
+        "2. Configure /etc/hosts with proper hostname → IP mapping (not 127.0.1.1)",
+        "3. Add Proxmox GPG key",
+        "4. Add Proxmox repository",
+        "5. apt update && apt full-upgrade",
+        "6. Install proxmox-default-kernel",
+        "7. Reboot to Proxmox kernel",
+        "8. Install proxmox-ve postfix open-iscsi chrony",
+        "9. Remove Debian kernel packages",
+        "10. Update GRUB: update-grub",
+        "11. Reboot (optional but recommended)"
+      ]
+    },
+    "prerequisites": {
+      "debian_version": "Debian 13 (Trixie) amd64",
+      "installation_type": "Standard system utilities + SSH server only",
+      "network": "Static IP address configured",
+      "hostname": "Must resolve to actual IP (not 127.0.1.1) in /etc/hosts",
+      "disk_space": "Minimum 8GB for Proxmox VE installation"
+    }
+  },
+  "source_code": {
+    "description": "PrivateBox repository and build files",
+    "repository": {
+      "name": "privatebox",
+      "url": "https://github.com/Rasped/privatebox",
+      "branch": "main",
+      "filename": "privatebox-main.tar.gz",
+      "command": "wget -O privatebox-main.tar.gz https://github.com/Rasped/privatebox/archive/refs/heads/main.tar.gz",
+      "contents": [
+        "bootstrap/ - Initial VM setup scripts",
+        "ansible/ - Service deployment playbooks",
+        "tools/ - Semaphore template generator",
+        "docs/ - User documentation"
+      ]
+    }
+  },
+  "custom_builds": {
+    "description": "Dockerfiles and build requirements for custom container images",
+    "builds": [
+      {
+        "name": "semaphore-custom",
+        "base_image": "docker.io/semaphoreui/semaphore:latest",
+        "base_filename": "semaphore-base-latest.tar",
+        "output_tag": "localhost/semaphore-proxmox:latest",
+        "modifications": [
+          "Adds proxmoxer Python library for Proxmox API integration"
+        ],
+        "dockerfile_location": "Created inline during bootstrap/setup-guest.sh",
+        "build_command": "podman build -t localhost/semaphore-proxmox:latest /opt/semaphore",
+        "note": "Built during VM setup, not pre-built"
+      },
+      {
+        "name": "caddy-custom",
+        "base_image": "docker.io/caddy:2-alpine",
+        "base_filename": "caddy-base-2-alpine.tar",
+        "output_tag": "localhost/caddy-custom:latest",
+        "modifications": [
+          "Adds DNS challenge plugins for Let's Encrypt",
+          "Supports: Cloudflare, DuckDNS, Dynu, deSEC"
+        ],
+        "dockerfile_location": "Created inline during ansible/playbooks/services/caddy-deploy.yml",
+        "build_command": "podman build -t localhost/caddy-custom:latest",
+        "note": "Built during service deployment, not pre-built"
+      }
+    ]
+  },
+  "installer_files": {
+    "description": "Files required for unattended Debian installation (future recovery implementation)",
+    "status": "planned",
+    "files": [
+      {
+        "name": "debian-installer-kernel",
+        "filename": "vmlinuz",
+        "note": "Extracted from Debian netinst ISO or downloaded from debian.org"
+      },
+      {
+        "name": "debian-installer-initrd",
+        "filename": "initrd.gz",
+        "note": "Extracted from Debian netinst ISO or downloaded from debian.org"
+      },
+      {
+        "name": "preseed-config",
+        "filename": "preseed.cfg",
+        "note": "Automated installation configuration for recovery reinstall"
+      },
+      {
+        "name": "cloud-init-user-data",
+        "filename": "user-data",
+        "location": "cloud-init/user-data",
+        "note": "Generated during initial install, passwords injected during recovery"
+      },
+      {
+        "name": "cloud-init-meta-data",
+        "filename": "meta-data",
+        "location": "cloud-init/meta-data",
+        "note": "Instance metadata for cloud-init"
+      }
+    ]
+  },
+  "recovery_system": {
+    "description": "Recovery OS components (future implementation)",
+    "status": "planned",
+    "components": [
+      {
+        "name": "recovery-os",
+        "filename": "recovery.squashfs",
+        "size_estimate": "120MB",
+        "note": "Minimal Debian with BusyBox, ZFS tools, and recovery script"
+      },
+      {
+        "name": "recovery-script",
+        "filename": "privatebox-recovery",
+        "location": "Embedded in recovery.squashfs at /usr/local/bin/",
+        "note": "Executes factory reset procedure"
+      }
+    ]
+  },
+  "download_script": {
+    "description": "Use this command to download all required assets",
+    "script": "#!/bin/bash\n\n# PrivateBox Asset Download Script\n# Downloads all assets listed in this manifest\n\nset -e\n\nMKDIR_CMD='mkdir -p assets/{containers,images,source,installer}'\n\necho 'Downloading container base images...'\npodman pull docker.io/portainer/portainer-ce:latest\npodman pull docker.io/adguard/adguardhome:latest\npodman pull docker.io/b4bz/homer:latest\npodman pull docker.io/semaphoreui/semaphore:latest\npodman pull docker.io/caddy:2-alpine\n\necho 'Saving container images as tar files...'\npodman save -o assets/containers/portainer-ce-latest.tar docker.io/portainer/portainer-ce:latest\npodman save -o assets/containers/adguard-home-latest.tar docker.io/adguard/adguardhome:latest\npodman save -o assets/containers/homer-latest.tar docker.io/b4bz/homer:latest\npodman save -o assets/containers/semaphore-base-latest.tar docker.io/semaphoreui/semaphore:latest\npodman save -o assets/containers/caddy-base-2-alpine.tar docker.io/caddy:2-alpine\n\necho 'Downloading VM images...'\nwget -O assets/images/debian-13-genericcloud-amd64.qcow2 https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2\n\necho 'Downloading source code...'\nwget -O assets/source/privatebox-main.tar.gz https://github.com/Rasped/privatebox/archive/refs/heads/main.tar.gz\n\necho 'Complete! All assets downloaded to ./assets/'\necho 'Total size estimate: ~3.5GB'"
+  },
+  "asset_structure": {
+    "description": "Recommended directory structure for offline asset storage",
+    "tree": {
+      "assets/": {
+        "containers/": [
+          "portainer-ce-latest.tar",
+          "adguard-home-latest.tar",
+          "homer-latest.tar",
+          "semaphore-base-latest.tar",
+          "caddy-base-2-alpine.tar"
+        ],
+        "images/": [
+          "debian-13-genericcloud-amd64.qcow2"
+        ],
+        "source/": [
+          "privatebox-main.tar.gz"
+        ],
+        "proxmox/": [
+          "proxmox-archive-keyring-trixie.gpg",
+          "packages/ (all .deb files from Proxmox repository)",
+          "pve-install-repo.sources (repository configuration)"
+        ],
+        "installer/": [
+          "vmlinuz (future)",
+          "initrd.gz (future)",
+          "preseed.cfg (future)",
+          "cloud-init/ (future)"
+        ],
+        "recovery/": [
+          "recovery.squashfs (future)"
+        ]
+      }
+    }
+  },
+  "size_estimates": {
+    "containers_total": "~2.0GB",
+    "vm_images_total": "~400MB",
+    "proxmox_packages": "~2.0GB",
+    "source_code": "~10MB",
+    "installer_files": "~100MB (future)",
+    "recovery_os": "~120MB (future)",
+    "total_current": "~4.4GB",
+    "total_with_recovery": "~4.7GB"
+  },
+  "notes": [
+    "All container images use 'latest' tag for initial implementation",
+    "Future versions should pin specific versions for reproducibility",
+    "Custom builds (Semaphore, Caddy) are built on-device from base images",
+    "Recovery and installer components marked 'future' are not yet implemented",
+    "Checksums should be added for all files before production use",
+    "Proxmox packages enable offline conversion of Debian 13 to Proxmox VE",
+    "Proxmox package cache (~2GB) required for recovery system to reinstall hypervisor offline",
+    "Use 'apt-get install --download-only' or apt-mirror to cache Proxmox repository"
+  ]
+}
