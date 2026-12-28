@@ -13,7 +13,7 @@ readonly RELEASE=2.20.26
 readonly DIGEST=sha256:354676eb4ccf7e0cf136a68bbe59d1bce1dce63d286af84cb212177eecb6e33e
 readonly IMAGE="localhost/semaphore-proxmox:$RELEASE-1"
 readonly READY_TIMEOUT=120
-readonly PLAYBOOK_COMMIT="e27075bb08c2df02db2fa176f7170b0f8debc2b3"
+readonly PLAYBOOK_COMMIT="e33ce5f4a118f59a4afd3d953842d827884dfbd1"
 readonly PLAYBOOK_SOURCE="https://github.com/Rasped/privatebox.git"
 # A missing Git rewrite must fail closed instead of downloading a moving branch.
 readonly PRIVATEBOX_GIT_URL="https://privatebox.invalid/playbooks.git"
