@@ -12,6 +12,9 @@ readonly VMID=${OPNSENSE_VMID:-100} VM_NAME=${OPNSENSE_VM_NAME:-privatebox-opnse
 readonly POOL=${OPNSENSE_VM_STORAGE:-local-lvm} START=${OPNSENSE_START:-true}
 readonly FIREWALL=10.10.20.1 HOST_IP=10.10.20.20
 readonly RELEASE=26.7 IMAGE=OPNsense-26.7-nano-amd64.img KEY=OPNsense-26.7.pub
+# Installed after the signed image. Needs matching base and kernel sets and a MINT snapshot
+# at https://pkg.opnsense.org/FreeBSD:15:amd64/26.7/. Test a clean installation before raising it.
+readonly UPDATE=26.7.11
 readonly URL="https://pkg.opnsense.org/releases/$RELEASE"
 readonly SHA256=28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d
 readonly KEY_SHA256=9f3b76ffef38fb6405595038b324b61043c9a2c375ae5c151d628508e9a845ce
@@ -88,7 +91,6 @@ check_network() {
 
 preflight() {
     local cmd version suite available staging
-    [[ "${PRIVATEBOX_DHCP:-dnsmasq}" =~ ^(dnsmasq|kea)$ ]] || fail "PRIVATEBOX_DHCP must be dnsmasq or kea."
     [[ $EUID -eq 0 && -d /etc/pve ]] || fail "Run as root on Proxmox VE."
     [[ "$VMID" =~ ^[1-9][0-9]{2,8}$ && "$VMID" != 9000 ]] || fail "Invalid or reserved VM ID."
     [[ "$VM_NAME" =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ]] || fail "Invalid VM name."
@@ -118,7 +120,7 @@ preflight() {
         python3 -I -c 'import bcrypt' || fail "Missing python3-bcrypt."
         pvesm path local:iso/privatebox-preflight.iso >/dev/null || fail "Local ISO storage unavailable."
     fi
-    report "Plan: verify signed Nano $RELEASE, import isolated VM $VMID on $POOL. WAN $WAN, LAN vmbr1, start=$START."
+    report "Plan: verify signed Nano $RELEASE, import isolated VM $VMID on $POOL and update it to $UPDATE. WAN $WAN, LAN vmbr1, start=$START."
 }
 
 private_dir() {
@@ -298,11 +300,17 @@ connect_vm() {
     check_vm
     NET0="bridge=$WAN"
     run_pve qm set "$VMID" --net0 "virtio=$MAC0,$NET0"
-    report "Verifying Trusted SSH policy and the permanent firewall API."
+    report "Updating the firewall to OPNsense $UPDATE. This takes a few minutes."
     boot
-    helper final "$MAC0" "$MAC1"
+    helper update "$MAC0" "$MAC1" "$UPDATE"
+    shutdown_vm
+    report "Verifying the update, Trusted SSH policy and the permanent firewall API."
+    boot
+    helper final "$MAC0" "$MAC1" "$UPDATE"
     gateway
     helper api
+    report "Configuring DHCP on the six client networks."
+    helper dhcp
     [[ $(qm status "$VMID") == "status: running" ]] || fail "Firewall stopped."
     check_vm
 }
@@ -334,7 +342,7 @@ main() {
     connect_vm
     run_pve qm set "$VMID" --onboot 1
     PENDING=$(mktemp "$LOG_DIR/.complete.XXXXXXXXXX")
-    printf 'vmid=%s\nrelease=%s\nsha256=%s\n' "$VMID" "$RELEASE" "$SHA256" > "$PENDING"
+    printf 'vmid=%s\nrelease=%s\nsha256=%s\n' "$VMID" "$UPDATE" "$SHA256" > "$PENDING"
     mv -fT -- "$PENDING" "$MARKER"
     PENDING=""
     report "OPNsense VM $VMID verified at https://$FIREWALL. Credentials are private in /etc/privatebox/opnsense."

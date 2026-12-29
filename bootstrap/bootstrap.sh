@@ -95,7 +95,6 @@ check_ids_free() {
 
 check_plan() {
     local file cmd seconds
-    [[ "${PRIVATEBOX_DHCP:-dnsmasq}" =~ ^(dnsmasq|kea)$ ]] || fail "PRIVATEBOX_DHCP must be dnsmasq or kea."
     local -a required=(verify-install.sh)
     if ! "$RESUME"; then
         required+=(prepare-host.sh proxmox-optimize.sh deploy-opnsense.sh create-vm.sh setup-guest.sh

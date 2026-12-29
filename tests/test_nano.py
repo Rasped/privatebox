@@ -63,7 +63,6 @@ class NanoTests(unittest.TestCase):
     def test_ipv4_only_network_policy(self):
         self.assertIsNone(self.root.find("interfaces/wan/ipaddrv6"))
         self.assertIsNone(self.root.find("interfaces/wan/dhcp6-ia-pd-len"))
-        self.assertEqual(self.root.findtext("dnsmasq/dhcp/enable_ra"), "0")
         self.assertTrue(all(rule.findtext("ipprotocol") == "inet" for rule in self.rules))
 
     def test_device_assignments(self):
@@ -81,36 +80,73 @@ class NanoTests(unittest.TestCase):
             self.assertEqual(iface.findtext("ipaddr"), f"10.10.{tag}.1")
         self.assertEqual(self.root.findtext("interfaces/opt1/if"), nano.VLAN)
 
-    def test_dhcp_and_resolver(self):
-        ranges = {n.findtext("interface"): n.findtext("end_addr")
-                  for n in self.root.findall("dnsmasq/dhcp_ranges")}
-        self.assertEqual(set(ranges), {"lan", "opt2", "opt3", "opt4", "opt5", "opt6"})
-        self.assertEqual(ranges["opt2"], "10.10.30.120")
-        self.assertEqual(self.root.findtext("dnsmasq/dhcp_options[option='6']/value"), "10.10.20.10")
+    def test_only_resolver_is_seeded(self):
+        # DHCP is configured after the update. The factory dnsmasq server must stay off.
+        self.assertEqual({e.tag: e.text for e in self.root.find("dnsmasq")}, {"enable": "0"})
         self.assertEqual(self.root.findtext("OPNsense/unboundplus/general/active_interface"), "lan,opt1")
 
-    def test_optional_kea(self):
-        seed = ET.fromstring(nano.seed(FACTORY, "new-hash", "ssh-ed25519 first", kea=True))
-        self.assertEqual(seed.findtext("dnsmasq/enable"), "0")
-        self.assertIsNone(seed.find("dnsmasq/dhcp_ranges"))
-        with self.assertRaises(nano.Failure):
-            nano.handoff(self.xml, "new-key", kea=True)
-        model = ET.SubElement(ET.SubElement(seed.find("OPNsense"), "Kea"), "dhcp4", version="1.0.5")
-        nano.add(model, "general", enabled="0", manual_config="0")
-        final = ET.fromstring(nano.handoff(ET.tostring(seed), "new-key", kea=True))
-        general = final.find("OPNsense/Kea/dhcp4/general")
-        self.assertEqual(general.findtext("interfaces"), "lan,opt2,opt3,opt4,opt5,opt6")
-        self.assertEqual(general.findtext("enabled"), "1")
-        self.assertEqual(general.findtext("manual_config"), "1")
-        cfg = nano.kea_config()["Dhcp4"]
-        self.assertEqual(cfg["interfaces-config"]["interfaces"],
-                         ["vtnet1", "vlan01", "vlan02", "vlan03", "vlan04", "vlan05"])
-        self.assertTrue(cfg["hooks-libraries"][0]["parameters"]["enable-ping-check"])
-        self.assertEqual([s["id"] for s in cfg["subnet4"]], [10, 30, 40, 50, 60, 70])
-        for sub in cfg["subnet4"]:
-            options = {o["name"]: o["data"] for o in sub["option-data"]}
-            self.assertEqual(options["routers"], "10.10.%d.1" % sub["id"])
-            self.assertEqual(options["domain-name-servers"], "10.10.20.10")
+    def test_dhcp_uses_native_kea_settings(self):
+        saved, status = [], {"kea": "running", "dnsmasq": "disabled"}
+
+        def fake(path, payload=None):
+            if path.endswith("search_subnet"):
+                return {"rows": list(saved)}
+            if path.endswith("add_subnet"):
+                saved.append(payload["subnet4"])
+                return {"result": "saved"}
+            if path.endswith("dhcpv4/set"):
+                self.general = payload["dhcpv4"]["general"]
+                return {"result": "saved"}
+            if path.endswith("reconfigure"):
+                return {"status": "ok"}
+            return {"status": status[path.split("/")[0]]}
+
+        with patch.object(nano, "api", fake), patch.object(nano.time, "sleep"):
+            nano.configure_dhcp()
+            self.assertEqual(self.general["interfaces"], "lan,opt2,opt3,opt4,opt5,opt6")
+            self.assertEqual([s["pools"] for s in saved], [
+                "10.10.10.100-10.10.10.200", "10.10.30.100-10.10.30.120", "10.10.40.100-10.10.40.200",
+                "10.10.50.100-10.10.50.200", "10.10.60.100-10.10.60.150", "10.10.70.100-10.10.70.150"])
+            for net in saved:
+                self.assertEqual(net["ping_check"], "1")
+                self.assertEqual(net["option_data"], {"routers": f"10.10.{net['subnet_id']}.1",
+                                                      "domain_name_servers": "10.10.20.10"})
+            # Existing subnets, a second server and a stopped service are all errors.
+            with self.assertRaises(nano.Failure):
+                nano.configure_dhcp()
+            for name, value in (("dnsmasq", "running"), ("kea", "stopped")):
+                saved.clear()
+                with self.subTest(name), patch.dict(status, {name: value}), self.assertRaises(nano.Failure):
+                    nano.configure_dhcp()
+
+    def test_pinned_update(self):
+        good = {"opnsense-version": "OPNsense 26.7.11p3 (amd64)", "opnsense-update -S": "98765432",
+                "cat /usr/local/opnsense/version/base": "26.7.11\n26.7.11", "rm -f": "",
+                "grep PRIVATEBOX_UPDATE": "PRIVATEBOX_UPDATE 0", "grep url:": 'url: "https://x/${ABI}/26.7/latest",'}
+
+        class FakeConsole:
+            def __init__(self, **changes):
+                self.replies, self.commands = dict(good, **changes), []
+
+            def run(self, cmd):
+                self.commands.append(cmd)
+                return next(v for k, v in self.replies.items() if cmd.startswith(k))
+
+        with patch.object(nano.time, "sleep"):
+            console = FakeConsole()
+            nano.update(console, "26.7.11")
+            job = next(c for c in console.commands if "daemon" in c)
+            self.assertIn("-n 26.7/MINT/26.7.11/latest && opnsense-update -bkp -r 26.7.11;", job)
+            self.assertIn("opnsense-update -sd", job)
+            for key, value in (("opnsense-update -S", ""), ("grep PRIVATEBOX_UPDATE", "PRIVATEBOX_UPDATE 1"),
+                               ("opnsense-version", "OPNsense 26.7 (amd64)"),
+                               ("opnsense-version", "OPNsense 26.7.110 (amd64)"),
+                               ("cat /usr/local/opnsense/version/base", "26.7.11\n26.7"),
+                               ("grep url:", "https://x/26.7/MINT/26.7.11/latest")):
+                with self.subTest(key=key, value=value), self.assertRaises(nano.Failure):
+                    nano.update(FakeConsole(**{key: value}), "26.7.11")
+            with self.assertRaises(nano.Failure):
+                nano.update(FakeConsole(), "26.7.11; reboot")
 
     def test_network_separation(self):
         self.assertNotIn(b"factory allow all", self.xml)

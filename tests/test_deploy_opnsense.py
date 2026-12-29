@@ -213,8 +213,8 @@ class FirewallTests(unittest.TestCase):
         self.assertIn("--net0 virtio,link_down=1 --net1 virtio,link_down=1", self.commands)
         self.assertNotIn("qmrestore", self.commands)
         order = ["dgst", "qm create", "helper build", "helper import", "--delete ide2",
-                 "helper pin", "bridge=vmbr1", "helper transition", "bridge=vmbr7", "helper final",
-                 "helper api", "--onboot 1"]
+                 "helper pin", "bridge=vmbr1", "helper transition", "bridge=vmbr7", "helper update",
+                 "helper final", "helper api", "helper dhcp", "--onboot 1"]
         positions = [self.commands.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         for path in (self.log, self.cache, self.marker):
@@ -245,7 +245,7 @@ class FirewallTests(unittest.TestCase):
         self.log.parent.mkdir()
         self.marker.touch()
         cases = [{"FAIL": op} for op in ("unshare", "build", "set", "start", "import", "shutdown",
-                                         "pin", "ping", "transition", "final", "api")]
+                                         "pin", "ping", "transition", "update", "final", "api", "dhcp")]
         for env in cases + [{"MAC": "00:00:00:00:00:00"}]:
             with self.subTest(env=env):
                 result = self.invoke("--quiet", **env)
@@ -253,7 +253,7 @@ class FirewallTests(unittest.TestCase):
                 self.assertIn("Inspect VM", result.stderr)
                 self.assertFalse(self.marker.exists())
                 self.assertNotIn("--onboot 1", self.commands)
-                if env.get("FAIL") not in ("final", "api"):
+                if env.get("FAIL") not in ("update", "final", "api", "dhcp"):
                     self.assertNotIn("bridge=vmbr7", self.commands)
                 if env.get("FAIL") in ("unshare", "build", "import", "pin", "shutdown"):
                     self.assertNotIn("bridge=vmbr1", self.commands)
