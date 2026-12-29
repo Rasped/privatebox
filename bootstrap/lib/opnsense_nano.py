@@ -325,9 +325,10 @@ def verify_console(console, final):
             "parent interface: vtnet1" in vlan, "Incorrect Services VLAN")
     require("Status: Enabled" in console.run("pfctl -si | head -1"), "Packet filter disabled")
     require(console.run("pfctl -sr | grep -ic anti-lockout") == "0", "Automatic management exception")
-    policy = console.run('/usr/local/sbin/sshd -T | grep -E "^(pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication) "')
+    # OpenSSH 10.6 prints these names in mixed case.
+    policy = console.run('/usr/local/sbin/sshd -T | grep -iE "^(pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication) "')
     require({"passwordauthentication no", "kbdinteractiveauthentication no",
-             "pubkeyauthentication yes"} <= set(policy.splitlines()), "Unsafe SSH authentication")
+             "pubkeyauthentication yes"} <= set(policy.lower().splitlines()), "Unsafe SSH authentication")
     host = "10.10.10.1" if final else GATEWAY
     bindings = console.run("sockstat -46l -P tcp -p 22,80,443 | awk 'NR>1 {print $6}'").splitlines()
     allowed = {ip+":"+port for ip in ("127.0.0.1", "[::1]", "[fe80::1%lo0]") for port in ("22", "443")}

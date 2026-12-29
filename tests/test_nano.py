@@ -119,6 +119,20 @@ class NanoTests(unittest.TestCase):
                 with self.subTest(name), patch.dict(status, {name: value}), self.assertRaises(nano.Failure):
                     nano.configure_dhcp()
 
+    def test_ssh_policy_in_either_case(self):
+        good = "PubkeyAuthentication yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no"
+        # An accepted policy continues to the listener check, which fails on this fixture.
+        for policy, message in ((good, "listeners"), (good.lower(), "listeners"), ("", "Unsafe SSH"),
+                                (good.replace("PasswordAuthentication no", "PasswordAuthentication yes"), "Unsafe SSH"),
+                                (good.replace("KbdInteractiveAuthentication no", ""), "Unsafe SSH")):
+            replies = {"stat": "1\n1", "ifconfig vtnet1": "inet 10.10.10.1 netmask 0xffffff00",
+                       "ifconfig vlan00": "inet 10.10.20.1 netmask 0xffffff00 vlan: 20 parent interface: vtnet1",
+                       "pfctl -si": "Status: Enabled", "pfctl -sr": "0", "/usr/local/sbin/sshd": policy, "sockstat": ""}
+            console = unittest.mock.Mock()
+            console.run.side_effect = lambda cmd: next(v for k, v in replies.items() if cmd.startswith(k))
+            with self.subTest(policy=policy), self.assertRaisesRegex(nano.Failure, message):
+                nano.verify_console(console, final=True)
+
     def test_pinned_update(self):
         good = {"opnsense-version": "OPNsense 26.7.11p3 (amd64)", "opnsense-update -S": "98765432",
                 "cat /usr/local/opnsense/version/base": "26.7.11\n26.7.11", "rm -f": "",
