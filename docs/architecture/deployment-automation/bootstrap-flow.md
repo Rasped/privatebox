@@ -184,8 +184,8 @@ the [Kea ping check hook](https://kea.readthedocs.io/en/kea-3.0.3/arm/hooks.html
 configuration model cannot enable the hook. The experiment uses manual configuration.
 The file `/usr/local/etc/kea/kea-dhcp4.conf` is separate from the firewall XML backup.
 GUI pool changes do not update this file. No existing leases or reservations are migrated.
-Conflict detection, simultaneous new clients and firewall restarts passed on a converted lab copy.
-A clean installation with this option has not been tested.
+A clean nested installation passed conflict detection, simultaneous new clients and a cold boot.
+Physical client devices have not been tested.
 
 **Firewall logs and health graphs.** New installations keep OPNsense logs on the VM disk across reboots.
 Temporary files in `/tmp` stay in RAM. Under **System → Settings → Logging**, local rotation keeps
