@@ -88,6 +88,7 @@ check_network() {
 
 preflight() {
     local cmd version suite available staging
+    [[ "${PRIVATEBOX_DHCP:-dnsmasq}" =~ ^(dnsmasq|kea)$ ]] || fail "PRIVATEBOX_DHCP must be dnsmasq or kea."
     [[ $EUID -eq 0 && -d /etc/pve ]] || fail "Run as root on Proxmox VE."
     [[ "$VMID" =~ ^[1-9][0-9]{2,8}$ && "$VMID" != 9000 ]] || fail "Invalid or reserved VM ID."
     [[ "$VM_NAME" =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ]] || fail "Invalid VM name."

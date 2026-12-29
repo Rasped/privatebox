@@ -175,6 +175,18 @@ The preview checks the platform, VM ID, bridges, address, storage and dependenci
 4. An offline cold boot checks the configured NICs, packet filter, management listeners, effective SSH policy and SSH host key. The next boot connects only the LAN. Source-restricted SSH from Proxmox at `10.10.20.20` checks the peer MAC and pinned host identity. It creates the API credential, pins the HTTPS public key, and changes the live configuration to allow SSH from Trusted only.
 5. The final boot connects WAN. The installer checks the handoff and removes the temporary private key. The Services gateway and authenticated API must work before autostart and `/var/log/privatebox/opnsense-100.deployed` are enabled. The Nano Semaphore jobs verify the API, register its secrets and check the resolver without copying the operator key.
 
+**LAN activation and IPv4 leases.** When creating `vmbr1`, host preparation brings up its Ethernet port with the bridge and checks the administrative UP flag.
+The cable can remain unplugged. A pre-existing live bridge retains its current port state.
+
+The default DHCPv4 server remains dnsmasq. This branch has an experimental
+`PRIVATEBOX_DHCP=kea` option for disposable lab installations only. OPNsense 26.7 bundles
+the [Kea ping check hook](https://kea.readthedocs.io/en/kea-3.0.3/arm/hooks.html) but its shipped
+configuration model cannot enable the hook. The experiment uses manual configuration.
+The file `/usr/local/etc/kea/kea-dhcp4.conf` is separate from the firewall XML backup.
+GUI pool changes do not update this file. No existing leases or reservations are migrated.
+Conflict detection, simultaneous new clients and firewall restarts passed on a converted lab copy.
+A clean installation with this option has not been tested.
+
 **Firewall logs and health graphs.** New installations keep OPNsense logs on the VM disk across reboots.
 Temporary files in `/tmp` stay in RAM. Under **System → Settings → Logging**, local rotation keeps
 30 files per log category and rotates files above 10 MiB. This targets about 30 days at daily rotation.

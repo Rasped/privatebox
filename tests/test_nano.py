@@ -89,6 +89,29 @@ class NanoTests(unittest.TestCase):
         self.assertEqual(self.root.findtext("dnsmasq/dhcp_options[option='6']/value"), "10.10.20.10")
         self.assertEqual(self.root.findtext("OPNsense/unboundplus/general/active_interface"), "lan,opt1")
 
+    def test_optional_kea(self):
+        seed = ET.fromstring(nano.seed(FACTORY, "new-hash", "ssh-ed25519 first", kea=True))
+        self.assertEqual(seed.findtext("dnsmasq/enable"), "0")
+        self.assertIsNone(seed.find("dnsmasq/dhcp_ranges"))
+        with self.assertRaises(nano.Failure):
+            nano.handoff(self.xml, "new-key", kea=True)
+        model = ET.SubElement(ET.SubElement(seed.find("OPNsense"), "Kea"), "dhcp4", version="1.0.5")
+        nano.add(model, "general", enabled="0", manual_config="0")
+        final = ET.fromstring(nano.handoff(ET.tostring(seed), "new-key", kea=True))
+        general = final.find("OPNsense/Kea/dhcp4/general")
+        self.assertEqual(general.findtext("interfaces"), "lan,opt2,opt3,opt4,opt5,opt6")
+        self.assertEqual(general.findtext("enabled"), "1")
+        self.assertEqual(general.findtext("manual_config"), "1")
+        cfg = nano.kea_config()["Dhcp4"]
+        self.assertEqual(cfg["interfaces-config"]["interfaces"],
+                         ["vtnet1", "vlan01", "vlan02", "vlan03", "vlan04", "vlan05"])
+        self.assertTrue(cfg["hooks-libraries"][0]["parameters"]["enable-ping-check"])
+        self.assertEqual([s["id"] for s in cfg["subnet4"]], [10, 30, 40, 50, 60, 70])
+        for sub in cfg["subnet4"]:
+            options = {o["name"]: o["data"] for o in sub["option-data"]}
+            self.assertEqual(options["routers"], "10.10.%d.1" % sub["id"])
+            self.assertEqual(options["domain-name-servers"], "10.10.20.10")
+
     def test_network_separation(self):
         self.assertNotIn(b"factory allow all", self.xml)
         self.assertFalse(any(r.findtext("interface") == "wan" for r in self.rules))

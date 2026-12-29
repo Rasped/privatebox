@@ -53,7 +53,48 @@ def authorize(user, public, source):
     user.find("authorizedkeys").text = base64.b64encode(line.encode()).decode()
 
 
-def networks(root):
+# OPNsense interface, device, network number and last dynamic address.
+# Kea runs only on the six client networks. opt1 (Services) stays static.
+DHCP_POOLS = (
+    ("lan", "vtnet1", 10, 200), ("opt2", "vlan01", 30, 120), ("opt3", "vlan02", 40, 200),
+    ("opt4", "vlan03", 50, 200), ("opt5", "vlan04", 60, 150), ("opt6", "vlan05", 70, 150),
+)
+
+
+def kea_config():
+    """OPNsense 26.7 includes Kea 3.0.3 but cannot generate the ping hook in its UI."""
+    subnets = []
+    for _, _, tag, last in DHCP_POOLS:
+        prefix = f"10.10.{tag}."
+        subnets.append({
+            "id": tag, "subnet": prefix+"0/24",
+            "pools": [{"pool": f"{prefix}100-{prefix}{last}"}],
+            "option-data": [
+                {"name": "routers", "data": prefix+"1"},
+                {"name": "domain-name-servers", "data": "10.10.20.10"},
+            ],
+        })
+    hooks = "/usr/local/lib/kea/hooks/"
+    return {"Dhcp4": {
+        "interfaces-config": {"interfaces": [dev for _, dev, _, _ in DHCP_POOLS],
+                              "dhcp-socket-type": "raw", "service-sockets-max-retries": 5,
+                              "service-sockets-retry-wait-time": 5000},
+        "valid-lifetime": 86400,
+        "offer-lifetime": 30,
+        "subnet4": subnets,
+        "lease-database": {"type": "memfile", "persist": True},
+        "control-socket": {"socket-type": "unix", "socket-name": "/var/run/kea/kea4-ctrl-socket"},
+        "hooks-libraries": [
+            {"library": hooks+"libdhcp_ping_check.so",
+             "parameters": {"enable-ping-check": True, "min-ping-requests": 2, "reply-timeout": 500}},
+            {"library": hooks+"libdhcp_lease_cmds.so"},
+            {"library": hooks+"libdhcp_host_cmds.so"},
+        ],
+        "loggers": [{"name": "kea-dhcp4", "output_options": [{"output": "syslog"}], "severity": "INFO"}],
+    }}
+
+
+def networks(root, kea=False):
     """Use the 26.7 factory model, replacing both default allow-all rules."""
     interfaces = root.find("interfaces")
     wan = interfaces.find("wan")
@@ -67,11 +108,12 @@ def networks(root):
     vlans = add(root, "vlans")
     dns = root.find("dnsmasq")
     dns.clear()
-    add(dns, "enable").text = "1"
+    add(dns, "enable").text = "0" if kea else "1"
     add(dns, "port").text = "53053"
     add(dns, "interface").text = "lan,opt2,opt3,opt4,opt5,opt6"
     add(dns, "dhcp", enable_ra="0")
-    array(dns, "dhcp_options", type="set", option="6", value="10.10.20.10")
+    if not kea:
+        array(dns, "dhcp_options", type="set", option="6", value="10.10.20.10")
     names = ["Trusted", "Services", "Guest", "IoT_Cloud", "IoT_Local", "Cameras_Cloud", "Cameras_Local"]
     for i, name in enumerate(names):
         tag = (i + 1) * 10
@@ -83,7 +125,7 @@ def networks(root):
                   proto="802.1q", vlanif=device, descr=name)
             add(interfaces, iface, **{"if": device}, enable="1", descr=name,
                 ipaddr=prefix+"1", subnet="24")
-        if tag != 20:
+        if tag != 20 and not kea:
             end = 120 if tag == 30 else 150 if tag >= 60 else 200
             array(dns, "dhcp_ranges", interface=iface, start_addr=prefix+"100", end_addr=prefix+str(end))
             array(dns, "dhcp_options", interface=iface, type="set", option="3", value=prefix+"1")
@@ -142,7 +184,7 @@ def configure_reporting(root):
     add(health, "enabled").text = "1"
 
 
-def seed(factory, password_hash, public):
+def seed(factory, password_hash, public, kea=False):
     root = ET.fromstring(factory)
     require(root.tag == "opnsense" and len(root.findall("system/user")) == 1
             and root.findtext("system/user/name") == "root"
@@ -166,15 +208,28 @@ def seed(factory, password_hash, public):
     add(gui, "noantilockout").text = "1"
     add(gui, "disablehttpredirect").text = "1"
     configure_reporting(root)
-    networks(root)
+    networks(root, kea)
     resolver = add(root.find("OPNsense"), "unboundplus")
     add(resolver, "general", enabled="1", port="53", active_interface="lan,opt1", dnssec="1")
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def handoff(active, public):
+def handoff(active, public, kea=False):
     root = ET.fromstring(active)
+    if kea:
+        # The manual file must pass validation before this model is enabled.
+        model = root.find("OPNsense/Kea/dhcp4")
+        require(root.findtext("dnsmasq/enable") == "0" and model is not None
+                and model.get("version") == "1.0.5" and model.findtext("general/enabled") == "0"
+                and model.find("subnets/subnet4") is None, "Unexpected Nano DHCP settings")
+        general = model.find("general")
+        for field, value in (("enabled", "1"), ("manual_config", "1"), ("fwrules", "1"),
+                             ("interfaces", ",".join(row[0] for row in DHCP_POOLS))):
+            node = general.find(field)
+            if node is None:
+                node = add(general, field)
+            node.text = value
     ssh = root.find("system/ssh")
     require(ssh.findtext("interfaces") == "opt1" and ssh.find("passwordauth") is None,
             "Unexpected SSH policy")
@@ -203,7 +258,8 @@ def build(work, iso):
         command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "privatebox-"+name,
                 "-f", STATE / name)
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12)).replace(b"$2b$", b"$2y$", 1)
-    xml = seed((work / "factory.xml").read_bytes(), hashed.decode(), (STATE / "bootstrap.pub").read_text())
+    xml = seed((work / "factory.xml").read_bytes(), hashed.decode(), (STATE / "bootstrap.pub").read_text(),
+               kea=os.environ.get("PRIVATEBOX_DHCP") == "kea")
     tree = work / "seed"
     (tree / "conf").mkdir(parents=True)
     (tree / "conf/config.xml").write_bytes(xml)
@@ -301,6 +357,9 @@ def verify_console(console, final):
     require(re.fullmatch(r"ssh-ed25519 [0-9A-Za-z+/=]{68}", pub), "Missing SSH host identity")
     record = "privatebox-fw " + pub + "\n"
     if final:
+        if os.environ.get("PRIVATEBOX_DHCP") == "kea":
+            require(console.run("pgrep -x kea-dhcp4 >/dev/null && echo RUNNING") == "RUNNING"
+                    and not console.run("pgrep -x dnsmasq"), "Expected only Kea to serve DHCP")
         require((STATE / "known_hosts").read_text() == record, "Firewall identity changed")
         expected = f'from="{TRUSTED}",restrict ' + (STATE / "trusted.pub").read_text().strip()
         require(console.run("cat /root/.ssh/authorized_keys") == expected, "Trusted key handoff failed")
@@ -319,6 +378,17 @@ def ssh(cmd, data=b""):
                    "root@"+GATEWAY, cmd, data=data)
 
 
+def stage_kea():
+    """Validate the hook and file in the firewall before attaching WAN."""
+    content = (json.dumps(kea_config(), indent=2) + "\n").encode()
+    ssh("/bin/sh -ec 'cd /usr/local/etc/kea; umask 077; "
+        "cmp -s kea-dhcp4.conf kea-dhcp4.conf.sample; "
+        "set -C; cat > privatebox-kea.conf; "
+        "/usr/local/sbin/kea-dhcp4 -T privatebox-kea.conf; "
+        "mv privatebox-kea.conf kea-dhcp4.conf'", content)
+    require(ssh("cat /usr/local/etc/kea/kea-dhcp4.conf") == content, "Kea config readback failed")
+
+
 def transition(php):
     require(ssh("hostname").strip() == b"OPNsense.internal", "Unexpected SSH target")
     print("Creating firewall API credentials over pinned SSH", flush=True)
@@ -331,7 +401,10 @@ def transition(php):
     require(len(pin) > 40, "Cannot pin the firewall API")
     (STATE / "api.pin").write_text("sha256//"+base64.b64encode(hashlib.sha256(pin).digest()).decode())
     active = ssh("cat /conf/config.xml")
-    updated = handoff(active, (STATE / "trusted.pub").read_text())
+    kea = os.environ.get("PRIVATEBOX_DHCP") == "kea"
+    updated = handoff(active, (STATE / "trusted.pub").read_text(), kea=kea)
+    if kea:
+        stage_kea()
     digest = hashlib.sha256(updated).hexdigest().encode()
     ssh("/bin/sh -c 'umask 077 && set -C && cat > /conf/privatebox-next.xml'", updated)
     require(ssh("sha256 -q /conf/privatebox-next.xml").strip() == digest and
