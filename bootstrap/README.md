@@ -54,6 +54,10 @@ python3 -m unittest discover -s tests
 python3 tools/check-release.py
 ```
 
+To test custom-domain Referer handling separately, run `python3 tests/integration/test_caddy_ddns.py`
+with PyYAML, Ansible and Caddy 2 installed. This renders the DDNS template and exercises its OPNsense header rule
+on loopback. It does not contact a DNS provider, request certificates or log in to a firewall.
+
 For a private candidate, sign in with GitHub CLI on the development machine and run
 `python3 tools/check-release.py --published "$(git rev-parse HEAD)" --authenticated`.
 This mode compares the wrapper from the GitHub contents API and uses the CLI as a Git credential helper
