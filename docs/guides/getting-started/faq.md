@@ -83,7 +83,7 @@ OPNsense includes IDS/IPS (Intrusion Detection/Prevention) capabilities via Suri
 
 ### How long does initial setup take?
 
-About 15 minutes for the automated bootstrap. Physical cabling takes 5 minutes. First login and password changes take another 5-10 minutes.
+About 15–25 minutes for the automated bootstrap, which includes updating the firewall. Physical cabling takes 5 minutes. First login and password changes take another 5-10 minutes.
 
 ### Do I need technical knowledge to use it?
 
