@@ -24,7 +24,7 @@ PrivateBox was originally designed as a commercial hardware appliance sold by Su
 
 - **CPU:** Any modern x86_64 CPU (Intel N100/N150/N200/N305 are good choices)
 - **RAM:** 8GB minimum, 16GB recommended
-- **Storage:** 20GB+ SSD
+- **Storage:** See [disk and staging requirements](../../../README.md#system-requirements)
 - **Network:** Dual NICs (two Ethernet ports)
 - **Software:** Proxmox VE 9.0 or higher
 
@@ -40,11 +40,12 @@ Depends on your hardware and NIC. With an Intel N150 and dual 2.5GbE ports, Priv
 
 ### Can it replace my existing router?
 
-Yes. PrivateBox acts as your primary router and firewall. You configure your ISP modem in bridge mode and connect it to the WAN port. You'll need a separate WiFi access point.
+Start with a [separate trial network](getting-started.md). Replacing a router requires a
+[cutover plan](router-configuration.md), including protected management access and a way to restore your original network.
 
 ### Does it work with my ISP?
 
-PrivateBox supports all standard ISP connection types (DHCP, PPPoE, static IP, etc.). If your current router can connect to your ISP, PrivateBox can too.
+Nano starts with IPv4 DHCP on WAN. Confirm any additional connection requirements with your ISP before planning a cutover.
 
 ### How many devices can it handle?
 
@@ -52,7 +53,7 @@ Hundreds. The recommended hardware can handle a typical home or small office net
 
 ### Can I use it with vlans?
 
-Yes. OPNsense has full VLAN support. PrivateBox comes with pre-configured VLANs for trusted devices, guests, IoT, cameras, and more. See the [VLAN guide](../../advanced/how-to-use-vlans.md).
+Yes. OPNsense has full VLAN support. PrivateBox comes with pre-configured VLANs for trusted devices, guests, IoT, cameras, and more. See the [VLAN guide](../advanced/how-to-use-vlans.md).
 
 ## Software and features
 
@@ -140,7 +141,7 @@ Yes. You have full root access to Proxmox and all VMs.
 
 ### Does it support ipv6?
 
-Yes. OPNsense has full IPv6 support.
+The Nano trial configures IPv4. It does not configure IPv6 routing for your devices.
 
 ### Can I use it as a NAS too?
 

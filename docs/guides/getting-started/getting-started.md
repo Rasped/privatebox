@@ -1,104 +1,92 @@
-# Getting started guide
+# Try PrivateBox alongside your router
 
-Welcome to PrivateBox! This guide walks you through setting up PrivateBox on your own hardware.
+Start with one test computer on a separate IPv4 network. Leave your existing router, DHCP, DNS and Wi-Fi running.
+Quickstart configures the Proxmox host and two guests. It does not move household devices to PrivateBox.
 
 ## 1. Prerequisites
 
-- A dual-NIC system (two Ethernet ports) with at least 8 GB RAM and [space for both VMs and staging](../../../README.md#system-requirements)
-- Proxmox VE 9.x on Debian 13 (Trixie) with guest IDs 100 and 9000 free for Nano
-- A stable internet connection for the initial installation
-- Working APT repositories for Git and other host packages. As root, check that `apt-get --error-on=any update` succeeds before starting. If you see HTTP 401, review both PVE and Ceph enterprise sources in the node's **Repositories** panel. The optional [repository helper](../../architecture/deployment-automation/bootstrap-flow.md) changes only the PVE channel.
+- A dedicated dual-NIC system with at least 8 GB RAM and [space for both VMs and staging](../../../README.md#system-requirements).
+- A fresh Proxmox VE 9.x installation on Debian 13 (Trixie), free guest IDs 100 and 9000, a local console and backups.
+- An isolated upstream network with internet access, DHCP for OPNsense WAN and room for both the host and guest MAC addresses.
+  Use an isolated lab router or a dedicated, filtered segment that prevents access to household devices and protects Proxmox.
+  Quickstart does not install a guard for a shared upstream. Keep the host off the public internet.
+- Upstream addresses outside the seven PrivateBox /24 networks (`10.10.10.0/24`, `10.10.20.0/24` and so on through `10.10.70.0/24`).
+- Working APT repositories. As root, check that `apt-get --error-on=any update` succeeds.
+  For HTTP 401 on an unsubscribed node, check both PVE and Ceph enterprise sources in **Repositories**.
+  Disable inaccessible feeds and enable the appropriate PVE no-subscription repository on a standalone node without Ceph.
+  The optional [repository helper](../../architecture/deployment-automation/bootstrap-flow.md) changes only the PVE channel.
 
-## 2. Physical setup
-
-**The two network ports have specific roles. Connect them correctly or nothing will work:**
+## 2. Identify the ports
 
 ```mermaid
 flowchart LR
-    Internet((ISP Modem)) -- WAN (left port) --> PrivateBox[[PrivateBox]]
-    PrivateBox -- LAN (right port) --> Network[(Switch or PC)]
+    Upstream[Isolated upstream] --> WAN[vmbr0 - Proxmox and firewall WAN]
+    WAN --> Firewall[OPNsense]
+    Firewall --> LAN[vmbr1 - Trusted]
+    LAN --> Client[One test computer after installation]
 ```
 
-1.  **Connect WAN (Internet):** Plug your internet source (e.g., your modem from your ISP) into the **first network port** (typically the left one).
+1. Record the gateway, DNS and DHCP server on a household device so you can check them later.
+2. Connect only the upstream port. Identify it at the Proxmox console using `ip -4 route`, `ip -br link` and `bridge link`.
+   Confirm the default route uses the upstream bridge (normally `vmbr0`). Verify the physical jacks by link state.
+3. Leave the spare Ethernet port unplugged during installation. It will belong to `vmbr1`.
+   Never connect this port to the household LAN, switch or mesh.
 
-2.  **Connect LAN (Your Network):** Connect your computer or a network switch to the **second network port**.
+## 3. Install on Proxmox
 
-3.  **Power On:** Boot the system. Proxmox VE should be running and accessible.
-
-4.  **Reboot your modem:** Many ISP modems need to be power-cycled to recognize the new network gateway:
-    - Unplug your modem's power
-    - Wait 30 seconds
-    - Plug it back in and wait 2-3 minutes for it to reconnect
-
-## 3. Run the bootstrap
-
-To install from a Git checkout, follow the [local checkout instructions](../../../README.md#install-from-a-local-checkout).
-
-Both the Proxmox host and the new Debian guest need internet access to GitHub.
-Quickstart downloads a pinned installer commit. The guest downloads the matching playbooks for Semaphore.
-
-SSH into the Proxmox host as root and inspect the installer.
+Run as root on the host. For a trusted Git checkout use the [local instructions](../../../README.md#install-from-a-local-checkout)
+and skip the download steps below. Run Quickstart only once.
+For GitHub downloads, both the host and Debian guest need internet access to GitHub.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Rasped/privatebox/main/quickstart.sh -o quickstart.sh
 bash quickstart.sh --help
 ```
 
-Check that help shows `--yes` and a default bootstrap commit. Older installers could modify the host during a dry run.
-Preview the updated installer's plan. Start the installation separately and confirm the prompt when ready.
+Inspect the script. Check that help shows `--yes` and a default bootstrap commit before using the preview.
+Older wrappers could modify the host during a dry run.
 
 ```bash
 bash quickstart.sh --dry-run
-bash quickstart.sh
 ```
 
-The preview checks the local host only. Avoid creating other VMs or containers during installation.
-See [installation arguments](../../../README.md#installation-arguments) for unattended runs and revision selection.
+The preview checks the local host only. It does not verify physical port selection.
+Replace `nic1` with your verified spare port, then run the installer and confirm the prompt.
 
-Installation time depends on downloads and guest startup. Quickstart defaults to the [Nano installer](../../architecture/deployment-automation/bootstrap-flow.md#phase-2-opnsense-deployment).
-Its separate firewall password and SSH key are stored on Proxmox in the root-only directory `/etc/privatebox/opnsense/`.
+```bash
+PRIVATEBOX_LAN_NIC=nic1 bash quickstart.sh
+```
 
-## 4. Configure your existing router
+### Save credentials for either installation method
 
-**For PrivateBox to manage your network, you must disable the DHCP server on your existing WiFi router.** If you skip this step, you'll have no internet and devices won't connect properly.
+Avoid creating other guests until installation finishes. Save the management credentials privately.
+Quickstart displays them on the terminal or prints the path to a root-only file.
+Use the services password with `admin` for Semaphore and Portainer. Proxmox keeps its existing login.
+[Firewall credentials](../../architecture/deployment-automation/bootstrap-flow.md#phase-2-opnsense-deployment)
+are separate and stored in `/etc/privatebox/opnsense/` on Proxmox.
+[Export and verify the Caddy root](certificate-trust.md#1-export-the-public-root) before switching networks.
 
-The easiest way is to disable DHCP in your router settings.
+## 4. Test one client
 
-Some routers have an "Access Point" or "AP Mode" setting. This automatically disables DHCP and is the preferred method if available.
+1. On Proxmox, check `qm list`, `qm config 100`, `qm config 9000` and `bridge link`.
+   Expect both guests running, firewall `net0` on the upstream bridge, firewall `net1` on `vmbr1`
+   and VM 9000 on `vmbr1` with tag 20. Check the spare port belongs only to `vmbr1`. Stop if the mapping differs.
+2. On the test computer, turn off Wi-Fi, bridging and internet sharing. Connect it directly to the spare port.
+   Use untagged Ethernet with automatic address and DNS settings.
+3. Expect an address from `10.10.10.100` through `10.10.10.200`, gateway `10.10.10.1` and DNS `10.10.20.10`.
+   Run `nslookup privatebox.lan` and expect `10.10.20.10`. Check internet access and verify household settings stayed unchanged.
+4. [Test HTTPS and configure browser trust](certificate-trust.md#3-test-before-changing-trust-settings).
+   Open `https://privatebox.lan` for the dashboard and `https://proxmox.lan` for Proxmox.
+   [All six names](../../../README.md#after-installation) use Caddy. Direct `10.10.20.20:8006` can time out
+   because Proxmox still sends replies through its upstream gateway. Keep the host default route in place.
 
-1.  **Log in to your Wi-Fi router.** This usually involves visiting an IP address like `192.168.1.1` in your web browser and entering the admin password found on the router itself.
-2.  **Find the DHCP Server setting.** It's commonly found in the "LAN", "Network", or "Advanced Settings" section.
-3.  **Disable the DHCP Server.** Select the "Disable" or "Off" option and save your changes. Your router may need to restart.
+## 5. End the trial
 
-**Note:** Every router is different. See our [Finding Router Settings](./finding-router-settings.md) guide or [Router Configuration Guide](./router-configuration.md) for specific router instructions.
+Disconnect the test computer and return it to its original network. Renew its lease and verify the original gateway and DNS.
+[Remove any temporary CA trust](certificate-trust.md#remove-trust). Shut down the guests and host cleanly from the console when finished.
+Disconnecting the cables leaves the installed disks and host configuration intact.
 
-## 5. First access
+If household settings change unexpectedly or you lose control of the test network, disconnect both PrivateBox cables immediately.
+Keep the existing router running, renew affected clients and verify the recorded settings before troubleshooting at the console.
 
-1.  **Connect to your network:** Make sure your computer is connected to your network (either via Ethernet to the LAN port, or to your existing Wi-Fi).
-2.  **Visit the dashboard:** Open a web browser and go to: **`https://privatebox.lan`**
-
-    If `privatebox.lan` doesn't work, try `https://10.10.20.10` instead.
-
-3.  **Accept the security warning:** You'll see a security warning page. **This is normal and expected.** It appears because PrivateBox uses a self-signed security certificate.
-    *   Click **"Advanced"**
-    *   Click **"Proceed to privatebox.lan"** or **"Accept the Risk and Continue"**
-
-## 6. That's it
-
-Your network is now protected by PrivateBox. All devices connected to your network will have their ads and trackers blocked automatically.
-
-### Next steps
-
-Now that you're up and running:
-
-*   Read the **[Core Concepts](core-concepts.md)** guide to understand your network's security features.
-*   Want to segment your network for IoT devices or guests? Check out the **[How to Use VLANs](../advanced/how-to-use-vlans.md)** guide.
-
-## Quick setup checklist
-
-- Proxmox VE installed on dual-NIC hardware
-- Cables connected: modem to WAN port, network/switch to LAN port
-- Bootstrap script run successfully
-- ISP modem rebooted after making the switch
-- Old router DHCP disabled or AP mode enabled
-- PrivateBox dashboard reachable at `https://privatebox.lan` or `https://10.10.20.10`
+Stop here for a trial. Leave the Go Live job unused. Replacing a router requires a separate [cutover plan](router-configuration.md).

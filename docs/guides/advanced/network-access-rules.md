@@ -21,12 +21,9 @@ This guide explains which services and networks are accessible from each VLAN on
 
 When you connect to the default network (10.10.10.0/24), you have full access to:
 
-**PrivateBox services:**
-- privatebox.lan - PrivateBox dashboard
-- portainer.lan - Container management (port 9000)
-- semaphore.lan - Automation interface (port 3000)
-- adguard.lan - DNS filtering (port 3080)
-- OPNsense firewall - https://10.10.10.1
+Use the [six HTTPS management names](../../../README.md#after-installation) with the
+[verified Caddy root](../getting-started/certificate-trust.md). Use `https://proxmox.lan` for the hypervisor.
+During a trial the host's return route can prevent direct connections to `10.10.20.20:8006`.
 
 **All IoT devices:**
 - Control devices on IoT Cloud (VLAN 40)
@@ -137,23 +134,6 @@ Devices on the Cameras Local network (VLAN 70) can access:
 - PrivateBox management interfaces
 - Other cameras (prevents lateral movement)
 - Other VLANs
-
----
-
-## Accessing privatebox services
-
-PrivateBox web interfaces are accessible only from the Trusted network:
-
-- **privatebox.lan** - Main dashboard
-- **portainer.lan** - Container management
-- **semaphore.lan** - Automation interface
-- **adguard.lan** - DNS filtering configuration
-
-To access these services, connect a device to:
-- The default WiFi network (Trusted/untagged), or
-- A wired port configured for the default LAN
-
-You can't access management interfaces from Guest, IoT, or Camera networks.
 
 ---
 

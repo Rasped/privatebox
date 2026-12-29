@@ -1,24 +1,16 @@
-# Getting Started with PrivateBox
+# Getting started with PrivateBox
 
-Welcome to PrivateBox! This section contains guides for setting up and using PrivateBox.
+1. [Try PrivateBox alongside your router](getting-started.md)
+2. [Verify the Caddy root and configure browser trust](certificate-trust.md)
+3. [Troubleshoot the trial](troubleshooting-guide.md)
+4. [End the trial](getting-started.md#5-end-the-trial)
 
-## First-time setup
+## Learn more
 
-1. [Getting Started Guide](./getting-started.md) - Setup walkthrough
-2. [Core Concepts](./core-concepts.md) - Understanding your PrivateBox features
+- [Core concepts](core-concepts.md)
+- [Frequently asked questions](faq.md)
+- [Advanced guides](../advanced/)
 
-## Essential resources
+## Future router replacement
 
-- [Finding Router Settings](./finding-router-settings.md) - How to access your router's admin page
-- [Router Configuration Guide](./router-configuration.md) - Specific instructions for common routers
-- [FAQ](./faq.md) - Frequently asked questions
-- [Troubleshooting Guide](./troubleshooting-guide.md) - Common issues and solutions
-
-## Next steps
-
-Once you're comfortable with the basics, check out the [Advanced Guides](../advanced/) for more features:
-- Custom VLANs for network segmentation
-- Remote access (optional, configured in OPNsense)
-- Advanced firewall rules
-- Service customization
-- Adding your own applications
+Read the [cutover checklist and Go Live limitations](router-configuration.md) before planning any changes to your existing router.

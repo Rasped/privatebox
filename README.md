@@ -33,10 +33,10 @@ Two bridges, VLAN isolation, all services on a dedicated management network:
 
 | Bridge | Role | Subnet |
 | :--- | :--- | :--- |
-| `vmbr0` | WAN (ISP uplink) | DHCP from ISP |
+| `vmbr0` | Upstream (isolated trial network) | OPNsense WAN uses DHCP |
 | `vmbr1` | LAN (VLAN-aware) | `10.10.10.0/24` (trusted), `10.10.20.0/24` (services), + guest/IoT/camera VLANs |
 
-OPNsense routes between VLANs. All management services bind to `10.10.20.10` and are only accessible from the trusted network.
+OPNsense routes between VLANs. Trusted clients reach the management sites through Caddy at `10.10.20.10`. Proxmox also retains its original management address.
 
 ## Key features
 
@@ -54,6 +54,11 @@ OPNsense routes between VLANs. All management services bind to `10.10.20.10` and
 
 ## Quick start
 
+Start with the [side-by-side trial](docs/guides/getting-started/getting-started.md).
+Use an isolated upstream with internet access and keep the spare LAN port unplugged during installation.
+Leave the current router, DHCP and DNS unchanged. Proxmox retains its upstream management address.
+Keep it off the public internet.
+
 ### Install from a local checkout
 
 > Keep credentials, backups and guest disks private.
@@ -63,7 +68,9 @@ PrivateBox checkout that includes `--local`. Review the printed commit before ap
 
 ```bash
 bash quickstart.sh --local --dry-run
-bash quickstart.sh --local
+# Replace nic1 with the verified spare Ethernet port.
+PRIVATEBOX_LAN_NIC=nic1 bash bootstrap/prepare-host.sh --dry-run
+PRIVATEBOX_LAN_NIC=nic1 bash quickstart.sh --local
 ```
 
 The wrapper runs as root. It warns about uncommitted changes and uses the committed `HEAD`
@@ -90,7 +97,8 @@ With the updated wrapper, preview the plan first. Run the second command when re
 
 ```bash
 bash quickstart.sh --dry-run
-bash quickstart.sh
+# Replace nic1 with the verified spare Ethernet port.
+PRIVATEBOX_LAN_NIC=nic1 bash quickstart.sh
 ```
 
 The Nano installer checks that guest IDs 100 (firewall) and 9000 (management) are free.
@@ -107,17 +115,23 @@ Bootstrap displays management credentials on a terminal or reports their private
 Nano generates separate firewall credentials on Proxmox under `/etc/privatebox/opnsense/`.
 Store the `console` password and `trusted` operator key securely. See the [Nano deployment guide](docs/architecture/deployment-automation/bootstrap-flow.md#phase-2-opnsense-deployment).
 
-| Service | Purpose | Access |
+Use one [Trusted test computer](docs/guides/getting-started/getting-started.md#4-test-one-client).
+Its DHCP lease supplies AdGuard DNS at `10.10.20.10`. All six names resolve there.
+[Verify the Caddy root](docs/guides/getting-started/certificate-trust.md) before signing in.
+
+| Service | Purpose | Access from Trusted |
 | :--- | :--- | :--- |
-| **OPNsense®** | Firewall / Router (VM) | `https://10.10.20.1` |
-| **AdGuard Home** | DNS Filtering & Ad-Blocking | `https://10.10.20.10:3443` |
-| **Semaphore** | Ansible Automation UI | `https://10.10.20.10:2443` |
-| **Portainer** | Container Management UI | `https://10.10.20.10:1443` |
-| **Homer Dashboard** | Service Dashboard | `http://10.10.20.10:8081` |
+| Homer | Dashboard | `https://privatebox.lan` |
+| OPNsense® | Firewall and router | `https://opnsense.lan` |
+| AdGuard Home | DNS filtering | `https://adguard.lan` |
+| Semaphore | Ansible automation | `https://semaphore.lan` |
+| Portainer | Container management | `https://portainer.lan` |
+| Proxmox VE | Hypervisor | `https://proxmox.lan` |
 
-These addresses are on the Services VLAN (`10.10.20.0/24`). Your devices need to be on the Trusted LAN (`10.10.10.0/24`) — OPNsense routes between them. A directly connected Trusted client can use untagged Ethernet. Extending tagged networks requires VLAN-capable equipment. See the [network access rules](docs/guides/advanced/network-access-rules.md) and [VLAN guide](docs/guides/advanced/how-to-use-vlans.md) for details.
-
-Once you point your network's DNS to `10.10.20.10`, the `.lan` domains also work (e.g. `https://adguard.lan`, `https://portainer.lan`).
+During a trial, direct access to `10.10.20.20:8006` can time out because of the host's upstream return route.
+Use `https://proxmox.lan` or the host console. See [network access rules](docs/guides/advanced/network-access-rules.md)
+and [VLAN setup](docs/guides/advanced/how-to-use-vlans.md) for additional networks.
+[Replacing your router](docs/guides/getting-started/router-configuration.md) is a separate project.
 
 <details>
 <summary><b>View deployment process & advanced options</b></summary>

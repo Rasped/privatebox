@@ -1,58 +1,10 @@
 # Finding your router settings
 
-This guide helps you locate and access your router's admin interface.
+Leave router settings unchanged for a [trial](getting-started.md).
+For a [planned cutover](router-configuration.md), identify the model and use the manufacturer's instructions
+or your ISP's management app to find the admin page. Confirm the device identity before entering credentials.
+Use your own password or the unique credentials supplied with the device.
 
-## Finding your router's admin page
-
-If an address doesn't work, your browser will show an error like 'This site can’t be reached'. This is normal. Simply try the next address in the list until one loads a login page.
-
-Common router admin URLs (try these in order):
-- http://192.168.1.1
-- http://192.168.0.1
-- http://10.0.0.1
-- http://192.168.1.254
-
-The one that loads is your router's admin page.
-
-## Finding login credentials
-
-Check these locations in order:
-
-1. **Sticker on router:** Look on the bottom or back for "admin password" or "default password"
-2. **Router manual:** Check the quick start guide that came with your router
-3. **Search online:** "[your router model] default password"
-
-Common default combinations:
-- Username: `admin`, Password: `admin`
-- Username: `admin`, Password: `password`
-- Username: `admin`, Password: [blank - just press enter]
-
-## Identifying your router model
-
-Look for a label on:
-- Bottom of router
-- Back panel
-- Side panel
-
-It will show something like "Model: RT-AC68U" or similar. You need this for searching specific instructions.
-
-## Search terms for common tasks
-
-### To disable DHCP server
-- "disable DHCP [router model]"
-- "turn off DHCP server [router model]"
-- "[router model] DHCP settings"
-
-### To enable access point mode
-- "AP mode [router model]"
-- "access point mode [router model]"
-- "[router model] operation mode"
-
-### Example searches
-- "disable DHCP Asus RT-AC68U"
-- "TP-Link Archer C7 AP mode"
-- "Netgear R7000 turn off DHCP"
-
-## Still having trouble?
-
-See the [Router Configuration Guide](./router-configuration.md) for specific router brand instructions, or check the [Troubleshooting Guide](./troubleshooting-guide.md).
+Check the label on the device for the model and hardware revision. In the manual for your firmware version,
+look up how to back up and restore your settings and whether the device supports access point mode.
+For ISP-managed equipment, confirm how to reverse any changes before scheduling downtime.

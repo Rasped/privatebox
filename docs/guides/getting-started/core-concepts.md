@@ -17,7 +17,7 @@ PrivateBox includes several pre-configured "rooms" for different purposes:
 *   **Cameras:** Security cameras (with separate cloud/local networks)
 
 
-For complete details on all seven network segments, see the [VLAN configuration guide](../../advanced/how-to-use-vlans.md).
+For complete details on all seven network segments, see the [VLAN configuration guide](../advanced/how-to-use-vlans.md).
 
 ---
 

@@ -29,7 +29,7 @@ Open a web browser and go to:
 
 Log in with the following credentials:
 - **Username:** `admin`
-- **Password:** Your `services password`, which is printed on the sticker on the bottom of your PrivateBox.
+- **Password:** Use the services password from [Quickstart](../getting-started/getting-started.md#save-credentials-for-either-installation-method).
 
 ### 2. run the dyndns playbook
 
