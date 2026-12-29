@@ -117,7 +117,13 @@ class PrepareHostTests(unittest.TestCase):
             esac
         """)
         self.stub("ifup", """
-            echo "up $1" >> "$TRACE"
+            echo "up $*" >> "$TRACE"
+            if [[ "$*" == "--with-depends vmbr1" ]]; then
+                shift
+                if [[ -z "$PORT_DOWN" ]]; then
+                    echo 0x1003 > "$NETROOT/${PRIVATEBOX_LAN_NIC:-nic1}/flags"
+                fi
+            fi
             if [[ -n "$EXTERNAL_EDIT" ]]; then echo '# another process' >> "$ROOT/etc/network/interfaces"; fi
             if [[ "$1" == vmbr1 ]]; then
                 mkdir -p "$NETROOT/vmbr1/bridge" "$NETROOT/vmbr1/brif/${PRIVATEBOX_LAN_NIC:-nic1}"
@@ -130,6 +136,7 @@ class PrepareHostTests(unittest.TestCase):
 
     def nic(self, name):
         (self.net / name / "device").mkdir(parents=True)
+        (self.net / name / "flags").write_text("0x1002")
         (self.net / name / "type").write_text("1\n")
 
     def stub(self, name, body):
@@ -208,6 +215,21 @@ class PrepareHostTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("bridge-ports nic2", self.interfaces.read_text())
 
+    def test_new_bridge_activates_only_selected_port_without_carrier(self):
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("up --with-depends vmbr1", self.trace.read_text().splitlines())
+        self.assertEqual((self.net / "nic1/flags").read_text().strip(), "0x1003")
+        self.assertEqual((self.net / "nic0/flags").read_text(), "0x1002")
+
+    def test_lan_port_still_down_rolls_back(self):
+        result = self.invoke(PORT_DOWN="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LAN port nic1", result.stderr)
+        self.assertEqual(self.interfaces.read_text(), BASE)
+        self.assertIn("down vmbr1", self.trace.read_text())
+        self.assertNotIn("user add", self.trace.read_text())
+
     def test_preserve_conflicting_bridge(self):
         data = BASE + "\niface vmbr1 inet manual\n    bridge-ports none\n"
         self.interfaces.write_text(data)
@@ -251,6 +273,7 @@ iface vmbr1.20 inet static
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.interfaces.read_text(), existing)
+        self.assertNotIn("up --with-depends", self.trace.read_text())
         self.assertNotIn("up vmbr", self.trace.read_text())
         self.assertFalse(list(self.interfaces.parent.glob("interfaces.privatebox.*")))
         subprocess.run([BASH, "-ec", """

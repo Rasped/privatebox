@@ -309,7 +309,13 @@ EOF
     fi
     if [[ ! -e "$NET/vmbr1" ]]; then
         NEW_BRIDGE=true
-        ifup vmbr1 || fail "Could not activate vmbr1."
+        # Plain ifup can leave the new bridge's Ethernet port administratively down.
+        ifup --with-depends vmbr1 || fail "Could not activate vmbr1."
+        # IFF_UP is independent of carrier. An unplugged trial port is expected.
+        local flags
+        flags=$(<"$NET/$LAN_NIC/flags")
+        [[ "$flags" =~ ^0x[[:xdigit:]]+$ ]] && (( flags & 1 )) ||
+            fail "LAN port $LAN_NIC did not come up on vmbr1."
     fi
     check_live_bridge
     if [[ ! -e "$NET/vmbr1.20" ]]; then
