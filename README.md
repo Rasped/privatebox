@@ -119,7 +119,7 @@ Store the `console` password and `trusted` operator key securely. See the [Nano 
 
 Use one [Trusted test computer](docs/guides/getting-started/getting-started.md#4-test-one-client).
 Its DHCP lease supplies AdGuard DNS at `10.10.20.10`. All six names resolve there.
-[Verify the Caddy root](docs/guides/getting-started/certificate-trust.md) before signing in.
+Your browser will show a [certificate warning](docs/guides/getting-started/certificate-trust.md) the first time. This is expected.
 
 | Service | Purpose | Access from Trusted |
 | :--- | :--- | :--- |
@@ -179,6 +179,13 @@ This project is licensed under the EUPL-1.2. See the [LICENSE](LICENSE) file for
 ---
 
 ## Known issues
+
+- **Certificate warning** on the `.lan` pages. [Expected, and how to remove it](docs/guides/getting-started/certificate-trust.md).
+- **No backup DNS.** If AdGuard or the management VM stops, websites stop loading. [What to do](docs/guides/getting-started/troubleshooting-guide.md#when-dns-stops).
+- **DNS privacy.** Your internet provider can read DNS lookups, because Unbound sends them unencrypted alongside Quad9.
+- **Fixed settings.** You cannot choose the address range, storage or passwords during installation.
+
+See the [v0.1.0 notes](docs/releases/v0.1-preview.md#known-issues) for the full list.
 
 ### Intel i226-V power management bug
 

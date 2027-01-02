@@ -28,7 +28,7 @@ nslookup example.org 10.10.20.10
   To regain normal internet access during repairs, disconnect the client and rejoin its original network.
 - If DNS works, check the client clock, use the [exact HTTPS name](../../../README.md#after-installation)
   and repeat the [certificate checks](certificate-trust.md). A raw IP address will not match a site certificate.
-  Keep credentials out of any page showing a warning.
+  A warning on the six `.lan` names is [expected](certificate-trust.md). On any other site, do not continue.
 
 ## Direct Proxmox connection times out
 

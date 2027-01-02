@@ -1,8 +1,16 @@
-# Verify the PrivateBox certificate
+# Browser warning and certificates
+
+**Your browser will warn you the first time you open a PrivateBox page. That is expected.**
+Public authorities do not issue certificates for private `.lan` names, so each PrivateBox signs its own.
+
+- **Simplest:** connected directly to your PrivateBox, choose **Advanced** and continue past the warning.
+  Do this only for the six [management names](../../../README.md#after-installation), never for other websites.
+- **Stricter:** follow the steps below to verify the certificate and remove the warning. Do this if other people
+  or devices you do not trust share the Trusted network.
 
 Caddy issues certificates for the six [management names](../../../README.md#after-installation) using a
 [local certificate authority](https://caddyserver.com/docs/automatic-https#local-https).
-Each installation has its own root. Verify it before entering credentials or accepting it in a browser.
+Each installation has its own root, so repeat these steps after a reinstall.
 
 ## 1. Export the public root
 
@@ -74,7 +82,7 @@ sudo update-ca-certificates
 ```
 
 Restart the browser and open `https://privatebox.lan`. If a warning persists, check whether the browser uses its own
-certificate store. Only import the verified root as an authority. Never bypass a certificate warning.
+certificate store. Only import the verified root as an authority.
 
 ## Remove trust
 

@@ -1,7 +1,7 @@
 # Getting started with PrivateBox
 
 1. [Try PrivateBox alongside your router](getting-started.md)
-2. [Verify the Caddy root and configure browser trust](certificate-trust.md)
+2. [Browser warning and certificates](certificate-trust.md)
 3. [Troubleshoot the trial](troubleshooting-guide.md)
 4. [End the trial](getting-started.md#5-end-the-trial)
 
