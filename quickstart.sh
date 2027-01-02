@@ -4,7 +4,7 @@ set -euo pipefail
 
 readonly REPO_URL="https://github.com/Rasped/privatebox"
 # Pin the bootstrap snapshot independently of the moving development branch.
-readonly DEFAULT_COMMIT="25808010cb7c9280ab361e33a4b34c65f990c13d"
+readonly DEFAULT_COMMIT="afad71e3889b0bc2620c6fd80d19afdf60685a85"
 readonly APT_GUIDE="https://pve.proxmox.com/wiki/Package_Repositories"
 
 dry_run=false
@@ -127,7 +127,7 @@ check_host() {
     [[ $EUID -eq 0 ]] || die "Run this script as root on the Proxmox VE host."
     [[ -d /etc/pve && -r /etc/os-release ]] || die "Proxmox VE host required."
     local cmd version suite
-    for cmd in pveversion pvesh qm curl wget mktemp flock timeout; do
+    for cmd in pveversion pvesh qm ip curl wget mktemp flock timeout; do
         command -v "$cmd" >/dev/null || die "Missing required command: $cmd"
     done
 
@@ -143,6 +143,12 @@ check_host() {
     [[ "$OPNSENSE_VMID" =~ ^[1-9][0-9]{2,8}$ && "$OPNSENSE_VMID" != 9000 ]] ||
         die "Invalid or conflicting OPNSENSE_VMID."
     check_vm_ids
+
+    local route
+    route=$(ip -4 route show default) || die "Cannot inspect the IPv4 gateway."
+    [[ "$route" != *$'\n'* && "$route" =~ [[:space:]]dev[[:space:]](vmbr[0-9]+)([[:space:]]|$) &&
+       "${BASH_REMATCH[1]}" != vmbr1 ]] || die "Expected one default IPv4 route through a WAN bridge distinct from vmbr1."
+    printf 'Upstream: %s\n' "$route"
 
     if ! command -v git >/dev/null; then
         install_git=true
@@ -162,6 +168,9 @@ show_plan() {
     else
         printf '  Download the selected revision from %s into a private directory.\n' "$REPO_URL"
     fi
+    printf '  Keep the upstream isolated. Proxmox management stays on that network.\n'
+    printf '  LAN port: %s. Keep it unplugged until setup finishes.\n' "${PRIVATEBOX_LAN_NIC:-automatic selection by host preparation}"
+    printf '  Keep the current router running. Disconnect the trial LAN to end the test.\n'
     printf '  Bootstrap will change host networking, package configuration and credentials.\n'
     printf '  Create OPNsense VM %s and management VM 9000 using a signed Nano firewall image.\n' "$OPNSENSE_VMID"
     if "$keep_checkout"; then

@@ -48,6 +48,7 @@ class QuickstartTests(unittest.TestCase):
         }
         for cmd in ("bash", "cat", "dirname", "git", "mktemp", "rm"):
             (self.bin / cmd).symlink_to(shutil.which(cmd))
+        self.stub("ip", 'echo "default via 192.0.2.1 dev ${WAN:-vmbr0}"')
         self.stub("pveversion", 'echo "${PVE_VERSION-pve-manager/9.3.1/abc (running kernel: 7.0)}"')
         self.stub("pvesh", """
             [[ "$1 $2 $3" == "get /cluster/nextid --vmid" ]] || exit 2
@@ -149,6 +150,14 @@ except BlockingIOError:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Git is missing", result.stdout)
         self.assertIn(self.pin, result.stdout)
+        self.assert_no_changes()
+
+    def test_trial_wiring_preview(self):
+        plan = self.invoke("--dry-run", PRIVATEBOX_LAN_NIC="nic7", WAN="vmbr9")
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("dev vmbr9", plan.stdout)
+        self.assertIn("LAN port: nic7", plan.stdout)
+        self.assertNotEqual(self.invoke("--yes", WAN="vmbr1").returncode, 0)
         self.assert_no_changes()
 
     def test_dry_run_with_git(self):
