@@ -15,7 +15,7 @@
 
     # Portainer default configuration - can be overridden by group_vars
     portainer_image: "portainer/portainer-ce"
-    portainer_version: "latest"
+    portainer_version: "sha256:3de1d21d3b3198d599504b3098a0b04527a5b8cfa8a97b2149259f7f12d69163"
     portainer_web_port: 1443      # HTTPS web interface port (mapped from 9443)
     portainer_data_dir: "/opt/privatebox/data/portainer"
 

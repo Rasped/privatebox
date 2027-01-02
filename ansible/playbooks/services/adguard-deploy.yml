@@ -15,7 +15,7 @@
     
     # AdGuard default configuration - can be overridden by group_vars
     adguard_image: "adguard/adguardhome"
-    adguard_version: "latest"
+    adguard_version: "sha256:3b4649c9b1488ba0f4aca57c9a054bf70af1d712d34accd061c7d6fb7e450eb5"
     adguard_web_port: 3443      # HTTPS web interface port
     adguard_dns_port: 53        # DNS service port
     adguard_dns_port_udp: 53    # DNS service UDP port

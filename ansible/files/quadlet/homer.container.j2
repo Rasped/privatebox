@@ -9,7 +9,7 @@ Before=multi-user.target
 
 [Container]
 # Container image
-Image={{ container_image_registry | default('docker.io') }}/{{ homer_image }}:{{ homer_version }}
+Image={{ container_image_registry | default('docker.io') }}/{{ homer_image }}{{ '@' if homer_version.startswith('sha256:') else ':' }}{{ homer_version }}
 ContainerName={{ service_name }}
 
 # Network configuration
@@ -34,9 +34,6 @@ LogDriver={{ container_log_driver | default('journald') }}
 
 # Pull policy
 Pull={{ container_pull_policy | default('missing') }}
-
-# Auto-update enabled - Homer is low-risk dashboard only
-Label=io.containers.autoupdate=registry
 
 [Service]
 # Restart policy

@@ -10,7 +10,7 @@
   vars:
     # Service configuration
     homer_port: 8081
-    homer_version: "latest"
+    homer_version: "sha256:5c702df6c1a83df1e911d624b4f90f250cda1cbaf33e62152ded55208d28ee3b"
     service_name: "homer"
     config_dir: "/opt/homer"
 
@@ -93,7 +93,7 @@
         directory_mode: '0755'
 
     - name: Pull Homer container image
-      command: podman pull docker.io/{{ homer_image }}:{{ homer_version }}
+      command: podman pull docker.io/{{ homer_image }}{{ '@' if homer_version.startswith('sha256:') else ':' }}{{ homer_version }}
       register: pull_result
       changed_when: "'Copying blob' in pull_result.stdout"
 

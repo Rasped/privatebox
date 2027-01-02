@@ -9,7 +9,7 @@ Before=multi-user.target
 
 [Container]
 # Container image
-Image={{ container_image_registry | default('docker.io') }}/{{ portainer_image }}:{{ portainer_version }}
+Image={{ container_image_registry | default('docker.io') }}/{{ portainer_image }}{{ '@' if portainer_version.startswith('sha256:') else ':' }}{{ portainer_version }}
 ContainerName=portainer
 
 # Network configuration

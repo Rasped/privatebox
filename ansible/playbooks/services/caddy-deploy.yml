@@ -134,6 +134,7 @@
             - name: Download Go binary
               get_url:
                 url: "https://go.dev/dl/go1.25.2.linux-amd64.tar.gz"
+                checksum: "sha256:d7fa7f8fbd16263aa2501d681b11f972a5fd8e811f7b10cb9b26d031a3d7454b"
                 dest: "/tmp/go1.25.2.linux-amd64.tar.gz"
                 mode: '0644'
 
@@ -167,7 +168,7 @@
               shell: |
                 export PATH=$PATH:/usr/local/go/bin
                 export GOPATH=/root/go
-                go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+                go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
               args:
                 creates: /root/go/bin/xcaddy
 
@@ -176,11 +177,11 @@
                 export PATH=$PATH:/usr/local/go/bin:/root/go/bin
                 export GOPATH=/root/go
                 cd /tmp
-                xcaddy build \
-                  --with github.com/caddy-dns/desec \
-                  --with github.com/caddy-dns/dynu \
-                  --with github.com/caddy-dns/cloudflare \
-                  --with github.com/caddy-dns/duckdns
+                xcaddy build v2.11.9 \
+                  --with github.com/caddy-dns/desec@v1.1.1 \
+                  --with github.com/caddy-dns/dynu@v1.0.0 \
+                  --with github.com/caddy-dns/cloudflare@v0.2.4 \
+                  --with github.com/caddy-dns/duckdns@v0.5.0
               args:
                 creates: /tmp/caddy
 
@@ -216,7 +217,7 @@
         - name: Create Dockerfile for custom Caddy image
           copy:
             content: |
-              FROM docker.io/caddy:2-alpine
+              FROM docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
               COPY caddy /usr/bin/caddy
             dest: /opt/caddy-build/Dockerfile
             mode: '0644'

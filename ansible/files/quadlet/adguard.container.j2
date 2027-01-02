@@ -10,7 +10,7 @@ Before=multi-user.target
 
 [Container]
 # Container image
-Image={{ container_image_registry | default('docker.io') }}/{{ adguard_image }}:{{ adguard_version }}
+Image={{ container_image_registry | default('docker.io') }}/{{ adguard_image }}{{ '@' if adguard_version.startswith('sha256:') else ':' }}{{ adguard_version }}
 ContainerName=adguard-home
 # Reap the ssl_client helpers left behind by BusyBox wget after HTTPS health checks.
 RunInit=true

@@ -15,7 +15,7 @@
 #   cd /root/privatebox
 #   ansible-playbook ansible/playbooks/infrastructure/proxmox-go-live.yml
 #
-# Or via Semaphore if already deployed
+# Excluded from the Nano trial. See the cutover limitations in the getting started guide.
 #
 
 - name: PrivateBox - Move Proxmox Inside Network (Go Live)
@@ -24,6 +24,8 @@
   become: false
 
   vars:
+    # This legacy migration assumes Services SSH and may edit unrelated interfaces.
+    semaphore_exclude: true
     # Template configuration for Semaphore
     template_config:
       semaphore_environment: "Empty"
@@ -52,7 +54,7 @@
           - "  2. ISP modem in bridge mode (not router mode)"
           - "  3. You are running this from Proxmox console (NOT SSH)"
           - ""
-          - "Running via Semaphore - will start immediately."
+          - "This legacy migration is unsupported on Nano."
           - "================================================================"
 
     - name: Pre-flight checks started

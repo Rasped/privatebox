@@ -1,7 +1,7 @@
 ---
 # OPNsense Post-Configuration Cleanup
 # This playbook cleans up the OPNsense configuration after deployment
-# and ensures Unbound is properly configured on port 5353
+# and checks Unbound on Services port 53 for Nano installations.
 
 - name: "OPNsense 3: Apply Post-Configuration"
   hosts: privatebox-proxmox
