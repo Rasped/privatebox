@@ -1,6 +1,6 @@
 # PrivateBox
 
-**Testing v0.1?** Use the [preview candidate and checksum](docs/releases/v0.1-preview.md) for the two-VM trial. The main-branch command below can select an earlier installer.
+**v0.1.0 is a preview.** Read the [release notes, checksum and known issues](docs/releases/v0.1-preview.md) before installing.
 
 [![License: EUPL-1.2](https://img.shields.io/badge/License-EUPL--1.2-blue.svg)](https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
