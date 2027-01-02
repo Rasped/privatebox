@@ -110,6 +110,11 @@
                   - containernetworking-plugins
                 state: present
                 
+        - name: Install Podman's init helper for AdGuard health checks
+          ansible.builtin.apt:
+            name: catatonit
+            state: present
+
         - name: Check Podman version
           command: podman --version
           register: podman_version
@@ -206,10 +211,10 @@
             enabled: true
             scope: "{{ 'system' if use_system_quadlet else 'user' }}"
             
-        - name: Start AdGuard Home service
+        - name: Apply AdGuard Home service
           systemd:
             name: adguard.service
-            state: started
+            state: "{{ 'restarted' if quadlet_deployed.changed else 'started' }}"
             scope: "{{ 'system' if use_system_quadlet else 'user' }}"
           register: service_start
           

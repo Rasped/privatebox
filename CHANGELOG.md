@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AdGuard Home now runs with a small init process to clean up HTTPS health check helpers. This prevents process exhaustion during extended uptime. Applying a changed AdGuard Quadlet restarts the container and briefly interrupts DNS.
+
 ### Nano installer for new Proxmox VE 9 hosts
 
 - Each `.lan` service has its own certificate name, so browsers that trust the local Caddy authority accept all six addresses. `opnsense.lan` now goes through Caddy like the others, and its login form works there.
