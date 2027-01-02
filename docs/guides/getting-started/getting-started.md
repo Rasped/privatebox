@@ -64,7 +64,7 @@ Quickstart displays them on the terminal or prints the path to a root-only file.
 Use the services password with `admin` for Semaphore and Portainer. Proxmox keeps its existing login.
 [Firewall credentials](../../architecture/deployment-automation/bootstrap-flow.md#phase-2-opnsense-deployment)
 are separate and stored in `/etc/privatebox/opnsense/` on Proxmox.
-[Export and verify the Caddy root](certificate-trust.md#1-export-the-public-root) before switching networks.
+Optional: to avoid the browser warning, [export the certificate](certificate-trust.md#1-export-the-public-root) before switching networks.
 
 ## 4. Test one client
 
@@ -75,7 +75,7 @@ are separate and stored in `/etc/privatebox/opnsense/` on Proxmox.
    Use untagged Ethernet with automatic address and DNS settings.
 3. Expect an address from `10.10.10.100` through `10.10.10.200`, gateway `10.10.10.1` and DNS `10.10.20.10`.
    Run `nslookup privatebox.lan` and expect `10.10.20.10`. Check internet access and verify household settings stayed unchanged.
-4. [Test HTTPS and configure browser trust](certificate-trust.md#3-test-before-changing-trust-settings).
+4. Expect a [certificate warning](certificate-trust.md) the first time you open each page.
    Open `https://privatebox.lan` for the dashboard and `https://proxmox.lan` for Proxmox.
    [All six names](../../../README.md#after-installation) use Caddy. Direct `10.10.20.20:8006` can time out
    because Proxmox still sends replies through its upstream gateway. Keep the host default route in place.
