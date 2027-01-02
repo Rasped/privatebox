@@ -106,7 +106,7 @@ check_storage() {
     available=$(pvesm status --storage "$STORAGE" --content images |
         awk -v pool="$STORAGE" '$1 == pool && $3 == "active" {print $6}') || fail "Cannot inspect $STORAGE."
     [[ "$available" =~ ^[0-9]+$ ]] || fail "Missing or inactive VM image storage: $STORAGE."
-    (( available >= 15 * 1024 * 1024 )) || fail "Need 15 GiB free on $STORAGE."
+    (( available >= 26 * 1024 * 1024 )) || fail "Need 26 GiB free on $STORAGE for the 16 and 10 GiB VM disks."
     staging=$(df -Pk /var/tmp | awk 'NR == 2 {print $4}') || fail "Cannot inspect /var/tmp."
     [[ "$staging" =~ ^[0-9]+$ ]] && (( staging >= 5 * 1024 * 1024 )) || fail "Need 5 GiB free in /var/tmp."
     report "Available on $STORAGE: $((available / 1024 / 1024)) GiB."
@@ -203,6 +203,23 @@ check_live_vlan() {
         fail "Missing services address on vmbr1.20."
 }
 
+check_lan_cable() {
+    local flags
+    flags=$(<"$NET/$LAN_NIC/flags")
+    [[ "$flags" =~ ^0x[[:xdigit:]]+$ ]] || fail "Cannot inspect LAN port $LAN_NIC."
+    if [[ -d "$NET/vmbr1/bridge" ]]; then
+        local -a members=("$NET/vmbr1/brif/"*)
+        (( ${#members[@]} == 1 )) && [[ -e "$NET/vmbr1/brif/$LAN_NIC" ]] ||
+            fail "Expected only $LAN_NIC on vmbr1. Check for existing guests or extra ports."
+        (( flags & 1 )) || fail "LAN port $LAN_NIC is down on the existing bridge."
+    fi
+    # Down interfaces may only report carrier after bridge activation.
+    if (( flags & 1 )); then
+        [[ $(<"$NET/$LAN_NIC/carrier") == 0 ]] ||
+            fail "Unplug the LAN cable from $LAN_NIC until installation finishes."
+    fi
+}
+
 inspect_network() {
     local config port addresses
     WAN_BRIDGE=$(ip -4 route show default | awk '{for (i=1;i<NF;i++) if ($i=="dev") print $(i+1)}')
@@ -231,14 +248,26 @@ inspect_network() {
         [[ ! -e "$NET/vmbr1.20" ]] || fail "Unmanaged vmbr1.20 found. Refusing to replace it."
         ADD_VLAN=true
     fi
-    addresses=$(ip -4 -o addr show)
-    if awk -v host="$HOST_IP" -v vm="$MGMT_IP" -v gw="$GATEWAY" '
-        {split($4,a,"/"); split($2,d,"@")}
-        a[1]==vm || a[1]==gw || (a[1]==host && d[1]!="vmbr1.20") ||
-        (d[1]=="vmbr1.20" && $4!=host "/24") {bad=1}
-        END {exit !bad}' <<< "$addresses"; then
-        fail "Conflicting services network address. No addresses will be removed."
-    fi
+    check_lan_cable
+    addresses=$(ip -4 -o addr show) || fail "Cannot inspect IPv4 addresses."
+    # Include secondary addresses and supernets, not just the three Services IPs.
+    python3 -I -c '
+import ipaddress, sys
+reserved = [ipaddress.ip_network(f"10.10.{v}.0/24") for v in range(10, 71, 10)]
+for line in sys.stdin:
+    if not line.strip():
+        continue
+    _, device, family, cidr, *_ = line.split()
+    device = device.split("@")[0]
+    if device == "vmbr1.20":
+        if cidr != sys.argv[1] + "/24":
+            sys.exit("Unexpected Services address on vmbr1.20")
+        continue
+    network = ipaddress.ip_network(cidr, strict=False)
+    for subnet in reserved:
+        if network.overlaps(subnet):
+            sys.exit(f"{device} ({cidr}) overlaps PrivateBox network {subnet}.")
+' "$HOST_IP" <<< "$addresses" || fail "Check host IPv4 subnets. No addresses were changed."
     report "WAN: $WAN_BRIDGE ($PROXMOX_IP). LAN: vmbr1 on $LAN_NIC. Services: vmbr1.20 ($HOST_IP/24)."
 }
 
@@ -318,6 +347,7 @@ EOF
             fail "LAN port $LAN_NIC did not come up on vmbr1."
     fi
     check_live_bridge
+    check_lan_cable
     if [[ ! -e "$NET/vmbr1.20" ]]; then
         NEW_VLAN=true
         ifup vmbr1.20 || fail "Could not activate vmbr1.20."

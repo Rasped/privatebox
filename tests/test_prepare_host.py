@@ -57,7 +57,7 @@ class PrepareHostTests(unittest.TestCase):
         self.env = {
             "ROOT": str(self.root), "TRACE": str(self.trace), "NETROOT": str(self.net),
             "HOME": str(self.root), "PATH": str(self.bin), "PYTHONNOUSERSITE": "1",
-            "VERSION": VERSION, "AVAILABLE": str(16 * 1024 * 1024),
+            "VERSION": VERSION, "AVAILABLE": str(26 * 1024 * 1024),
         }
         for cmd in ("awk", "bash", "cat", "chmod", "cmp", "cp", "dirname", "grep", "install",
                     "jq", "mkdir", "mktemp", "mv", "openssl", "rm", "ssh-keygen", "touch"):
@@ -137,6 +137,7 @@ class PrepareHostTests(unittest.TestCase):
     def nic(self, name):
         (self.net / name / "device").mkdir(parents=True)
         (self.net / name / "flags").write_text("0x1002")
+        (self.net / name / "carrier").write_text("0\n")
         (self.net / name / "type").write_text("1\n")
 
     def stub(self, name, body):
@@ -172,10 +173,33 @@ class PrepareHostTests(unittest.TestCase):
         self.assertIn("nic1", result.stdout)
         self.assert_unchanged()
 
+    def test_overlapping_subnets_and_secondary_addresses(self):
+        for cidr in ("10.10.70.17/28", "10.10.20.199/24", "10.0.0.4/8", "10.10.8.1/22"):
+            with self.subTest(cidr=cidr):
+                result = self.invoke(EXTRA_ADDRESS="2: vmbr0 inet " + cidr)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("overlaps", result.stderr)
+                self.assert_unchanged()
+        self.assertEqual(self.invoke("--dry-run", EXTRA_ADDRESS="2: vmbr0 inet 10.10.11.1/24").returncode, 0)
+        self.assert_unchanged()
+
+    def test_plugged_lan_before_setup_and_during_activation(self):
+        (self.net / "nic1/carrier").write_text("1")
+        (self.net / "nic1/flags").write_text("0x1003")
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unplug", result.stderr)
+        self.assert_unchanged()
+        (self.net / "nic1/flags").write_text("0x1002")
+        self.assertNotEqual(self.invoke().returncode, 0)
+        self.assertIn("down vmbr1", self.trace.read_text())
+        self.assertEqual(self.interfaces.read_text(), BASE)
+        self.assertNotIn("user add", self.trace.read_text())
+
     def test_safety_checks_precede_package_install(self):
         (self.bin / "genisoimage").unlink()
         for env in ({"BUSY": "100"}, {"BUSY": "9000"},
-                    {"AVAILABLE": "512"}, {"AVAILABLE": "bad"}, {"STAGING": "1000"},
+                    {"AVAILABLE": "512"}, {"AVAILABLE": str(25 * 1024 * 1024)}, {"AVAILABLE": "bad"}, {"STAGING": "1000"},
                     {"STATUS": "inactive"}, {"VERSION": "pve-manager/8.4.0/abc"},
                     {"USERS": '[{"userid":"automation@pve"}]'}, {"USERS": "invalid"},
                     {"WAN": "vmbr1"}, {"EXTRA_ADDRESS": "2: vmbr0 inet 10.10.20.20/24"}):
@@ -270,6 +294,12 @@ iface vmbr1.20 inet static
         (self.net / "vmbr1/bridge").mkdir()
         (self.net / "vmbr1/bridge/vlan_filtering").write_text("1\n")
         (self.net / "vmbr1.20").mkdir()
+        self.assertNotEqual(self.invoke("--dry-run").returncode, 0)
+        (self.net / "nic1/flags").write_text("0x1003")
+        other = self.net / "vmbr1/brif/extra"
+        other.mkdir()
+        self.assertNotEqual(self.invoke("--dry-run").returncode, 0)
+        other.rmdir()
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.interfaces.read_text(), existing)

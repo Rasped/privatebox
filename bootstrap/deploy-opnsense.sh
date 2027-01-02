@@ -74,6 +74,17 @@ check_free() {
     [[ "$result" == "$1" ]] || fail "Cannot confirm guest ID $1 is free."
 }
 
+check_lan_disconnected() {
+    local path
+    for path in /sys/class/net/vmbr1/brif/*; do
+        # The firewall tap has no physical device. Only inspect the external ports.
+        local nic=${path##*/}
+        [[ -e "/sys/class/net/$nic/device" ]] || continue
+        [[ $(<"/sys/class/net/$nic/carrier") == 0 ]] ||
+            fail "Unplug the LAN cable from $nic before enabling DHCP."
+    done
+}
+
 check_network() {
     if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then
         [[ -f "$CONFIG_FILE" && -O "$CONFIG_FILE" && ! -L "$CONFIG_FILE" && $(stat -c '%a:%h' "$CONFIG_FILE") == 600:1 ]] ||
@@ -84,6 +95,7 @@ check_network() {
     [[ "$WAN" =~ ^vmbr[0-9]+$ && "$WAN" != vmbr1 && -d "/sys/class/net/$WAN/bridge" &&
         -d /sys/class/net/vmbr1/bridge ]] || fail "Expected distinct WAN and LAN bridges."
     if "$START"; then
+        check_lan_disconnected
         ip -4 -o addr show dev vmbr1.20 | awk -v ip="$HOST_IP/24" '$4 == ip {found=1} END {exit !found}' ||
             fail "Expected $HOST_IP/24 on vmbr1.20. Run host preparation first."
     fi
@@ -109,7 +121,7 @@ preflight() {
     check_free "$VMID"
     available=$(pvesm status --storage "$POOL" --content images |
         awk -v pool="$POOL" '$1 == pool && $3 == "active" {print $6}') || fail "Cannot inspect storage."
-    [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 15 * 1024 * 1024 )) || fail "Need 15 GiB free on active image storage $POOL."
+    [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 16 * 1024 * 1024 )) || fail "Need 16 GiB free on active image storage $POOL."
     staging=$(df -Pk /var/tmp | awk 'NR == 2 {print $4}') || fail "Cannot inspect /var/tmp."
     [[ "$staging" =~ ^[0-9]+$ ]] && (( staging >= 5 * 1024 * 1024 )) || fail "Need 5 GiB free in /var/tmp."
     check_network
@@ -309,6 +321,7 @@ connect_vm() {
     helper final "$MAC0" "$MAC1" "$UPDATE"
     gateway
     helper api
+    check_lan_disconnected
     report "Configuring DHCP on the six client networks."
     helper dhcp
     [[ $(qm status "$VMID") == "status: running" ]] || fail "Firewall stopped."

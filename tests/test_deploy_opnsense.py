@@ -34,6 +34,10 @@ class FirewallTests(unittest.TestCase):
                      self.root / "sys/class/net/vmbr7/bridge"):
             path.mkdir(parents=True)
         self.trace.touch()
+        (self.root / "sys/class/net/vmbr1/brif/nic1").mkdir(parents=True)
+        (self.root / "sys/class/net/nic1/device").mkdir(parents=True)
+        self.carrier = self.root / "sys/class/net/nic1/carrier"
+        self.carrier.write_text("0")
         self.config.write_text('WAN_BRIDGE=vmbr7\nADMIN_PASSWORD=fixture-secret\nexit 42\n')
         self.config.chmod(0o600)
         (self.root / "etc/os-release").write_text("VERSION_CODENAME=trixie\n")
@@ -100,6 +104,7 @@ class FirewallTests(unittest.TestCase):
             echo "helper $3" >> "$TRACE"
             [[ "$FAIL" != "$3" ]] || exit 1
             if [[ "$3" == build ]]; then touch "$6"; fi
+            if [[ "$3" == final && -n "$PLUG_LAN" ]]; then echo 1 > "$ROOT/sys/class/net/nic1/carrier"; fi
         """)
         self.stub("qm", """
             echo "qm $*" >> "$TRACE"
@@ -165,6 +170,17 @@ class FirewallTests(unittest.TestCase):
         self.assertFalse(self.commands)
         for path in (self.log.parent, self.cache.parent, self.root / "run/privatebox-opnsense.lock"):
             self.assertFalse(path.exists())
+
+    def test_connected_lan_stops_before_download_or_dhcp(self):
+        self.carrier.write_text("1")
+        self.assertNotEqual(self.invoke().returncode, 0)
+        self.assertFalse(self.commands)
+        self.carrier.write_text("0")
+        result = self.invoke(PLUG_LAN="yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("helper final", self.commands)
+        self.assertNotIn("helper dhcp", self.commands)
+        self.assertFalse(self.marker.exists())
 
     def test_preflight_refusals(self):
         for env in ({"BUSY": "100"}, {"ANSWER": "101"}, {"PVE": "8.4"},
