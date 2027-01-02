@@ -101,7 +101,7 @@ bash bootstrap/prepare-host.sh --dry-run
 The wrapper and orchestrator have separate previews. Neither calls this phase during a dry run.
 Use the orchestrator for installation. Running host preparation by itself creates credentials and leaves a configuration file for the next phase.
 
-- Use Proxmox VE 9.x on Debian 13 Trixie. Keep 15 GiB available on active `local-lvm` image storage and 5 GiB free in `/var/tmp`.
+- Use Proxmox VE 9.x on Debian 13 Trixie. Keep 26 GiB available on active `local-lvm` image storage and 5 GiB free in `/var/tmp`.
   The checks use available space. They do not reserve storage or guest IDs.
 - The default IPv4 route must use a WAN bridge distinct from `vmbr1`. The LAN needs one available physical Ethernet port.
   If several qualify, set `PRIVATEBOX_LAN_NIC` to the intended interface name for preview and installation.
@@ -177,7 +177,9 @@ The preview checks the platform, VM ID, bridges, address, storage and dependenci
 6. After another reboot the installer checks the installed release and the handoff, and removes the temporary private key. It configures DHCP over the authenticated API. The Services gateway, the API and DHCP must work before autostart and `/var/log/privatebox/opnsense-100.deployed` are enabled. The Nano Semaphore jobs verify the API, register its secrets and check the resolver without copying the operator key.
 
 **LAN activation and IPv4 leases.** When creating `vmbr1`, host preparation brings up its Ethernet port with the bridge and checks the administrative UP flag.
-The cable can remain unplugged. A pre-existing live bridge retains its current port state.
+Keep the selected Ethernet port unplugged until installation completes. A live bridge must have only the
+selected port, administratively up. Host preparation checks IPv4 subnet overlap, and deployment checks
+physical carrier again before configuring Kea. These checks cannot detect a cable attached after installation.
 
 Kea serves DHCPv4 on the six client networks. Services uses static addresses only. The settings are OPNsense's own, under **Services → Kea DHCP**,
 so they are part of the firewall backup and can be changed there. Each subnet has ping check enabled: Kea

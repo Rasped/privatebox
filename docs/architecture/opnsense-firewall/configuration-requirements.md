@@ -1,17 +1,20 @@
 ---
-status: implemented
-implemented_in: v1.0.0
+status: design
 category: networking
 complexity: medium
 dependencies:
   - opnsense
 maintenance_priority: high
-last_updated: 2025-10-24
+last_updated: 2027-01-02
 ---
 
 # OPNsense Configuration Requirements
 
-> **Implementation Status**: See [opnsense-configuration-status.md](./opnsense-configuration-status.md) for current configuration progress and completed items.
+## Scope of this design
+
+This document includes proposed features such as VPN, intrusion detection and automatic backup.
+For the v0.1 IPv4 preview, follow the [trial guide](../../guides/getting-started/getting-started.md)
+and [implemented access rules](../../guides/advanced/network-access-rules.md). Keep your own backups.
 
 ## Overview
 
@@ -54,21 +57,20 @@ OPNsense uses the default LAN interface for Trusted devices and VLANs for networ
 All DHCP-enabled VLANs use:
 - **DNS Server**: 10.10.20.10 (AdGuard Home)
 - **Gateway**: Interface IP for each VLAN
-- **Domain**: privatebox.local
-- **NTP Server**: Interface IP for each VLAN
+- Time service is available at the local gateway.
 
 Specific IP pools:
-- **LAN** (Trusted): 10.10.10.100-200 (100 addresses)
-- **VLAN 30** (Guest): 10.10.30.100-120 (20 addresses)
-- **VLAN 40** (IoT Cloud): 10.10.40.100-200 (100 addresses)
-- **VLAN 50** (IoT Local): 10.10.50.100-200 (100 addresses)
-- **VLAN 60** (Cameras Cloud): 10.10.60.100-150 (50 addresses)
-- **VLAN 70** (Cameras Local): 10.10.70.100-150 (50 addresses)
+- **LAN** (Trusted): 10.10.10.100-200 (101 addresses)
+- **VLAN 30** (Guest): 10.10.30.100-120 (21 addresses)
+- **VLAN 40** (IoT Cloud): 10.10.40.100-200 (101 addresses)
+- **VLAN 50** (IoT Local): 10.10.50.100-200 (101 addresses)
+- **VLAN 60** (Cameras Cloud): 10.10.60.100-150 (51 addresses)
+- **VLAN 70** (Cameras Local): 10.10.70.100-150 (51 addresses)
 
 ## DNS Configuration (Unbound)
 
 ### DNS Architecture
-- **Flow**: Clients → AdGuard (10.10.20.10) → OPNsense Unbound → Root servers
+- **Flow**: Clients → AdGuard (10.10.20.10) → Quad9 over TLS and OPNsense Unbound in parallel
 - **Mode**: Recursive resolver (not forwarder)
 - **Local Domain**: privatebox.local
 
@@ -78,7 +80,7 @@ Specific IP pools:
 - **Prefetch Support**: Yes (performance)
 - **Cache**: Moderate (respect 1-2 hour TTLs)
 - **Logging**: Minimal (privacy)
-- **Listen Interface**: Localhost only (AdGuard forwards to it)
+- **Listen Interface**: Loopback, Trusted and Services
 - **Private Domains**: privatebox.local
 - **Rebind Protection**: Disable for RFC1918 (needed for local DNS)
 
@@ -198,7 +200,6 @@ VPN is optional and configured in OPNsense. PrivateBox does not automate VPN set
 
 ### General settings
 - **Hostname**: opnsense
-- **Domain**: privatebox.local
 - **DNS Servers**: 127.0.0.1 (use local Unbound)
 - **Time Zone**: UTC (adjust per deployment)
 - **NTP Service**: Enabled for all VLANs
@@ -253,8 +254,8 @@ If enabled by user:
 
 ### AdGuard integration
 - All DHCP servers point to 10.10.20.10
-- Unbound listens on localhost only
-- AdGuard forwards to 127.0.0.1:5353 (Unbound)
+- Unbound listens on Trusted and Services port 53 as well as loopback.
+- AdGuard queries Quad9 over TLS and Unbound at 10.10.20.1:53 in parallel.
 - Allow DNS override by clients (user choice)
 
 ### Time service

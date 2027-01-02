@@ -49,7 +49,7 @@ Nano starts with IPv4 DHCP on WAN. Confirm any additional connection requirement
 
 ### How many devices can it handle?
 
-Hundreds. The recommended hardware can handle a typical home or small office network with dozens of devices without issue.
+Capacity depends on the DHCP pools, hardware and workload. The preview has been tested with six simultaneous virtual clients and one wired laptop in separate checks.
 
 ### Can I use it with vlans?
 
@@ -99,7 +99,7 @@ You need to be comfortable installing Proxmox VE on bare metal. After that, the 
 
 ### Does it phone home or send telemetry?
 
-No. PrivateBox operates entirely locally. No telemetry, no phone-home, no external dependencies. Your network traffic and data never leave your network.
+The core management services run locally. Installation and updates use external repositories. DNS lookups, time synchronization, blocklist downloads and optional services can also contact outside providers.
 
 ### Is remote access secure?
 
@@ -149,7 +149,7 @@ The base configuration focuses on networking/security. However, since it runs Pr
 
 ### What happens if the power goes out?
 
-It'll shut down. When power returns, it boots back up and all services start automatically.
+Whether the host powers back on depends on its firmware settings. When Proxmox boots, it starts the firewall before the management guest. Allow time for DNS and the dashboard to return.
 
 ---
 

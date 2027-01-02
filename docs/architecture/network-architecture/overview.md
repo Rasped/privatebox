@@ -1,13 +1,13 @@
 ---
 status: implemented
-implemented_in: v1.0.0
+implemented_in: v0.1-preview
 category: networking
 complexity: medium
 dependencies:
   - opnsense
   - proxmox
 maintenance_priority: high
-last_updated: 2025-10-24
+last_updated: 2027-01-02
 ---
 
 # PrivateBox VLAN Architecture Design
@@ -50,7 +50,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 **IP Assignments**:
 - 10.10.10.1 - OPNsense (LAN interface)
 - 10.10.10.2-99 - Static IP reservations
-- 10.10.10.100-200 - DHCP pool (100 addresses)
+- 10.10.10.100-200 - DHCP pool (101 addresses)
 
 **Configuration**:
 - DHCP: Enabled
@@ -76,9 +76,9 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 **IP Assignments**:
 - 10.10.20.1 - OPNsense (VLAN gateway, firewall management)
 - 10.10.20.10 - Management VM (Debian 13 running all containerized services)
-  - AdGuard Home: Port 53 (DNS), Port 3080 (Web UI)
-  - Portainer: Port 9000 (Web UI)
-  - Semaphore: Port 3000 (Web UI)
+  - AdGuard Home: Port 53 (DNS), Port 3443 (HTTPS)
+  - Portainer: Port 1443 (HTTPS)
+  - Semaphore: Port 2443 (HTTPS)
 - 10.10.20.20 - Proxmox (Hypervisor - SSH port 22, Web UI port 8006)
 - 10.10.20.30-99 - Reserved for future services
 
@@ -93,7 +93,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **Rationale**: 
 - Static IPs ensure services are always at known addresses
-- No DHCP prevents IP hijacking or conflicts
+- Static addressing requires checking for duplicate addresses
 - All services on Management VM simplifies backup/restore
 - OPNsense management accessible at .1 on this VLAN
 - Proxmox at .20 for management access via Services VLAN
@@ -104,7 +104,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **IP Assignments**:
 - 10.10.30.1 - OPNsense (VLAN gateway)
-- 10.10.30.100-120 - DHCP pool (20 addresses)
+- 10.10.30.100-120 - DHCP pool (21 addresses)
 
 **Configuration**:
 - DHCP: Enabled
@@ -115,11 +115,11 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 - Internet access only
 - DNS to Services VLAN allowed
 - No access to any other VLANs
-- Isolated from all local resources
+- Private destinations on other VLANs are blocked
 
 **Rationale**:
 - 20 addresses sufficient for typical home guest usage
-- Complete isolation protects home network
+- Use an isolated upstream to protect the home network
 - Guests still benefit from ad blocking via DNS
 
 ### VLAN 40 - iot cloud (10.10.40.0/24)
@@ -128,7 +128,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **IP Assignments**:
 - 10.10.40.1 - OPNsense (VLAN gateway)
-- 10.10.40.100-200 - DHCP pool (100 addresses)
+- 10.10.40.100-200 - DHCP pool (101 addresses)
 
 **Configuration**:
 - DHCP: Enabled
@@ -140,7 +140,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 - DNS to Services VLAN allowed
 - Can respond to connections from Trusted LAN
 - Cannot initiate connections to other VLANs
-- Isolated from other IoT devices
+- Same-VLAN isolation depends on the switch or access point
 
 **Devices Examples**:
 - Smart TVs and streaming devices
@@ -161,7 +161,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **IP Assignments**:
 - 10.10.50.1 - OPNsense (VLAN gateway)
-- 10.10.50.100-200 - DHCP pool (100 addresses)
+- 10.10.50.100-200 - DHCP pool (101 addresses)
 
 **Configuration**:
 - DHCP: Enabled
@@ -171,10 +171,10 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 **Access Policy**:
 - NO internet access (blocked at firewall)
 - DNS to Services VLAN allowed
-- NTP to Services VLAN allowed
+- NTP to the local gateway allowed
 - Can respond to connections from Trusted LAN
 - Cannot initiate connections to other VLANs
-- Isolated from other IoT devices
+- Same-VLAN isolation depends on the switch or access point
 
 **Devices Examples**:
 - Home Assistant controlled devices
@@ -195,7 +195,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **IP Assignments**:
 - 10.10.60.1 - OPNsense (VLAN gateway)
-- 10.10.60.100-150 - DHCP pool (50 addresses)
+- 10.10.60.100-150 - DHCP pool (51 addresses)
 
 **Configuration**:
 - DHCP: Enabled
@@ -205,10 +205,10 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 **Access Policy**:
 - Internet access allowed (for cloud services)
 - DNS to Services VLAN allowed
-- NTP to Services VLAN allowed (critical for timestamps)
+- NTP to the local gateway allowed (critical for timestamps)
 - Can respond to connections from Trusted LAN
 - Cannot initiate connections to other VLANs
-- Isolated from other cameras (no camera-to-camera)
+- Same-VLAN isolation depends on the switch or access point
 
 **Device Examples**:
 - Ring cameras and doorbells
@@ -221,7 +221,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 **Rationale**:
 - Separate from IoT due to privacy implications
 - Cloud access enables mobile notifications and AI detection
-- Isolation prevents compromised camera from network scanning
+- Use port isolation to separate cameras on the same network
 - 50 addresses sufficient for typical home camera deployments
 
 ### VLAN 70 - cameras local (10.10.70.0/24)
@@ -230,7 +230,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **IP Assignments**:
 - 10.10.70.1 - OPNsense (VLAN gateway)
-- 10.10.70.100-150 - DHCP pool (50 addresses)
+- 10.10.70.100-150 - DHCP pool (51 addresses)
 
 **Configuration**:
 - DHCP: Enabled
@@ -239,11 +239,11 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 
 **Access Policy**:
 - NO internet access (blocked at firewall)
-- DNS to Services VLAN allowed (for local resolution)
-- NTP to Services VLAN allowed (critical for timestamps)
+- DNS to AdGuard allowed, including public lookups
+- NTP to the local gateway allowed (critical for timestamps)
 - Can respond to connections from Trusted LAN
 - Cannot initiate connections to other VLANs
-- Isolated from other cameras (no camera-to-camera)
+- Same-VLAN isolation depends on the switch or access point
 
 **Device Examples**:
 - IP cameras with local NVR (Blue Iris, Frigate, Synology)
@@ -259,55 +259,55 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 - Services VLAN is for PrivateBox infrastructure only, not user NVRs
 
 **Rationale**:
-- Maximum privacy - no data leaves your network
+- Direct internet access is blocked. DNS requests may still leave the network.
 - NVR access via Trusted LAN maintains proper separation
-- Prevents any telemetry or firmware auto-updates
+- Plan firmware updates separately
 - 50 addresses sufficient for home deployments
 
 ## Firewall rules summary
 
 ### Trusted LAN (Default) → other vlans
-- ✅ Services: Allow all ports (SSH, Proxmox 8006, DNS 53, HTTP 80/443, Semaphore 3000, AdGuard 3080, Portainer 9000)
+- ✅ Services: Use the [verified management names](../../../README.md#after-installation)
 - ✅ IoT Cloud/Local: Allow all (to control devices)
 - ✅ Cameras Cloud/Local: Allow all (to view streams and configure)
 - ❌ Guest: Deny all
 
 ### Guest → other vlans
 - ✅ Internet: Allow all
-- ✅ Services: Allow DNS (53) only
+- ✅ Allow Services DNS (53) and gateway NTP (123)
 - ❌ All others: Deny all
 
 ### IoT cloud → other vlans
 - ✅ Internet: Allow all
-- ✅ Services: Allow DNS (53) only
+- ✅ Allow Services DNS (53) and gateway NTP (123)
 - ❌ All others: Deny all (stateful responses to Trusted allowed)
 
 ### IoT local → other vlans
 - ❌ Internet: Deny all
-- ✅ Services: Allow DNS (53) and NTP (123) only
+- ✅ Allow Services DNS (53) and gateway NTP (123)
 - ❌ All others: Deny all (stateful responses to Trusted allowed)
 
 ### Cameras cloud → other vlans
 - ✅ Internet: Allow all
-- ✅ Services: Allow DNS (53) and NTP (123) only
+- ✅ Allow Services DNS (53) and gateway NTP (123)
 - ❌ All others: Deny all (stateful responses to Trusted allowed)
-- ❌ Other cameras: Deny all (prevent lateral movement)
+- Separate same-VLAN peers using the switch or access point.
 
 ### Cameras local → other vlans
 - ❌ Internet: Deny all
-- ✅ Services: Allow DNS (53) and NTP (123) only
+- ✅ Allow Services DNS (53) and gateway NTP (123)
 - ❌ All others: Deny all (stateful responses to Trusted allowed)
-- ❌ Other cameras: Deny all (prevent lateral movement)
+- Separate same-VLAN peers using the switch or access point.
 
 ### Services → other vlans
 - ✅ Internet: Allow (for updates)
-- ❌ All others: Deny all (Services VLAN is infrastructure only, not for user services)
+- Services can initiate outbound traffic. Reserve it for infrastructure only.
 
 
 ## Implementation notes
 
 1. **OPNsense Configuration**:
-   - Deployed from template: [v1.0.0-opnsense](https://github.com/Rasped/privatebox/releases/tag/v1.0.0-opnsense)
+   - Generated from the [signed Nano image](../deployment-automation/bootstrap-flow.md#phase-2-opnsense-deployment)
    - Two physical interfaces: WAN (vmbr0) and LAN (vmbr1)
    - LAN interface (vtnet1) configured as 10.10.10.1/24 (Trusted)
    - VLANs carried as tagged subinterfaces on vtnet1
@@ -316,7 +316,7 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
    - LAN plus 6 VLANs configured regardless of usage
 
 2. **Proxmox Configuration**:
-   - vmbr0: WAN bridge (not VLAN-aware, direct internet connection)
+   - vmbr0: upstream bridge on an isolated network with a protected Proxmox address
    - vmbr1: LAN bridge (VLAN-aware, carries internal VLANs)
    - Management VM and Proxmox on VLAN 20 (Services)
    - OPNsense VM with two NICs:
@@ -326,8 +326,8 @@ This document defines the VLAN segmentation strategy for PrivateBox, designed to
 3. **DNS Configuration**:
    - All DHCP servers point to 10.10.20.10 (Management VM)
    - AdGuard Home running on Management VM handles all DNS
-   - Local DNS resolution for *.privatebox.local
-   - Upstream DNS to Cloudflare or other providers
+   - Local DNS resolution for six .lan management names
+   - Parallel queries to Quad9 over TLS and Unbound on Services
 
 4. **Future Considerations**:
    - Consumer Dashboard will run on Management VM
@@ -378,7 +378,7 @@ For users with UniFi, Omada, or similar APs:
    - "Home-Cameras" → VLAN 60/70 (based on cloud preference)
 2. Connect AP to OPNsense LAN port configured as trunk
 
-**Result**: Full network segmentation with maximum privacy
+**Result**: Routed separation between VLANs
 
 ### Key point: one configuration
 The same OPNsense/PrivateBox configuration handles both setups. Users can start with Option 1 and naturally upgrade to Option 2 by simply:
@@ -389,7 +389,7 @@ The same OPNsense/PrivateBox configuration handles both setups. Users can start 
 ## Security benefits
 
 1. **Isolation**: Compromised IoT devices cannot access trusted devices
-2. **Privacy**: Local IoT devices cannot phone home
+2. **Privacy**: Local-only clients cannot route directly to the internet. AdGuard can forward DNS queries upstream.
 3. **Guest Protection**: Visitors cannot access home resources
 4. **Service Protection**: Critical services isolated from user devices
 5. **Management Security**: Infrastructure accessible only from trusted devices
@@ -411,7 +411,7 @@ When configuring VLAN-capable access points, use these settings:
 
 **Trunk Port Configuration** (AP uplink to switch/OPNsense):
 - Native/Untagged VLAN: 10 (maps to Trusted LAN)
-- Tagged VLANs: 20, 30, 40, 50, 60, 70
+- Tagged client VLANs: 30, 40, 50, 60, 70. Keep Services VLAN 20 off client ports.
 - Management VLAN: 10 (for AP management interface)
 
 **SSID to VLAN Mapping**:
@@ -429,43 +429,23 @@ interface GigabitEthernet0/1
   description Access-Point-Uplink
   switchport mode trunk
   switchport trunk native vlan 10
-  switchport trunk allowed vlan 10,20,30,40,50,60,70
+  switchport trunk allowed vlan 10,30,40,50,60,70
   no shutdown
 ```
 
 **UniFi Controller Example**:
-- Networks: Create networks with VLAN IDs 20, 30, 40, 50, 60, 70 (10 is native/untagged)
+- Networks: Create networks with VLAN IDs 30, 40, 50, 60, 70 (10 is native/untagged)
 - Wireless Networks: Assign each SSID to corresponding network/VLAN
-- AP Port Profile: Set to "All" or custom trunk profile
+- AP Port Profile: Use a custom trunk profile with the required client VLANs
 
 **TP-Link Omada Example**:
-- LAN: Create VLANs 20, 30, 40, 50, 60, 70
+- LAN: Create VLANs 30, 40, 50, 60, 70
 - Wireless: Create SSIDs and set VLAN ID for each
-- Port Config: Set AP port to "Trunk" with all VLANs
+- Port Config: Allow only the required client VLANs on the AP trunk
 
-### For full network segmentation
-To utilize all security features of PrivateBox, we recommend:
+### Hardware selection
 
-**Budget Option**: TP-Link Omada
-- EAP225 (~$60) - WiFi 5, sufficient for most homes
-- EAP610 (~$90) - WiFi 6, better performance
-- Supports 16 SSIDs with VLAN tagging
-
-**Premium Option**: Ubiquiti UniFi
-- U6-Lite (~$99) - WiFi 6, compact design
-- U6-Pro (~$159) - WiFi 6, higher performance
-- U6-Enterprise (~$249) - WiFi 6E, maximum performance
-
-**PrivateBox Certified Bundle** (Coming Soon)
-- Pre-configured access point
-- Plug-and-play with PrivateBox
-- Automatic VLAN configuration
-- Premium support included
-
-### Why upgrade?
-With VLAN-capable access points, you get:
-- True guest isolation (complete network separation)
-- IoT device segregation (compromised devices can't access your data)
-- Local-only IoT option (devices that can't phone home)
-- Full privacy protection as designed
-- Same PrivateBox configuration - just more features enabled
+Check support for per-SSID VLANs, client isolation and an untagged management network.
+The switch may label its native VLAN 10 internally. Frames for Trusted must reach PrivateBox untagged.
+Use a dedicated access point with no connection to the household LAN or mesh.
+Test with a client on each SSID and confirm the DHCP range and [access rules](../../guides/advanced/network-access-rules.md).

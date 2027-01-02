@@ -17,6 +17,7 @@ This checklist is for a future maintenance window. Automated cutover has not bee
 ## Go Live job limitations
 
 Leave [proxmox-go-live.yml](../../../ansible/playbooks/infrastructure/proxmox-go-live.yml) unused on Nano.
+New trial installations omit this job from Semaphore. Older installations can still list it.
 Its preflight checks SSH on `10.10.20.1:22`, which Nano closes after bootstrap.
 Its address removal patterns can also match other interfaces in the same file.
 Do not bypass the checks or reopen firewall SSH. If you have no tested management migration and rollback procedure,

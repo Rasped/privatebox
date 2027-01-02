@@ -54,6 +54,8 @@ python3 -m unittest discover -s tests
 python3 tools/check-release.py
 ```
 
+Run `python3 -m unittest discover -s tests/integration` for the service image, trial job, AdGuard and Caddy checks. These require PyYAML, Jinja, Ansible and Caddy 2.
+
 To test custom-domain Referer handling separately, run `python3 tests/integration/test_caddy_ddns.py`
 with PyYAML, Ansible and Caddy 2 installed. This renders the DDNS template and exercises its OPNsense header rule
 on loopback. It does not contact a DNS provider, request certificates or log in to a firewall.

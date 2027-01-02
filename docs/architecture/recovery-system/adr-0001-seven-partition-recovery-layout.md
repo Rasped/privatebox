@@ -217,4 +217,4 @@ We will implement a **7-partition layout using ZFS** for the recovery system:
 - ZFS on Debian: https://openzfs.github.io/openzfs-docs/Getting%20Started/Debian/
 - Proxmox ZFS: https://pve.proxmox.com/wiki/ZFS_on_Linux
 - Debian Preseed: https://wiki.debian.org/DebianInstaller/Preseed
-- Related: [ADR-0003: ZFS Native Encryption Over LUKS](./adr-0003-zfs-over-luks.md) *(to be created)*
+- Related: ADR-0003: ZFS Native Encryption Over LUKS *(to be created)*

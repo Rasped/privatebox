@@ -21,34 +21,34 @@ complexity: low | medium | high
 ## Implemented features
 
 ### Core infrastructure
-- **[Recovery System](./recovery-system/)** - Factory reset with password preservation
+- **[Recovery System](recovery-system/overview.md)** - Proposed recovery design
   - Status: Implemented (v1.0.0)
   - Complexity: High
   - Priority: Critical
   - 7-partition ZFS layout with offline asset storage and encrypted vault
 
 ### Networking
-- **[Network Architecture](./network-architecture/)** - VLAN segmentation design
+- **[Network Architecture](network-architecture/overview.md)** - VLAN segmentation design
   - Status: Implemented (v1.0.0)
   - Complexity: Medium
   - Priority: High
   - 7 network segments (Trusted, Services, Guest, IoT, Cameras)
 
-- **[OPNsense Firewall](./opnsense-firewall/)** - Firewall and routing configuration
+- **[OPNsense Firewall](opnsense-firewall/configuration-requirements.md)** - Firewall and routing configuration
   - Status: Implemented (v1.0.0)
   - Complexity: Medium
   - Priority: High
   - VM-based firewall with VLAN support
 
 ### Services
-- **[AdGuard DNS](./adguard-dns/)** - DNS filtering and ad blocking
+- **[AdGuard DNS](../guides/getting-started/troubleshooting-guide.md#when-dns-stops)** - DNS filtering and ad blocking
   - Status: Implemented (v1.0.0)
   - Complexity: Low
   - Priority: High
   - DNS at 10.10.20.10:53 with upstream to Quad9
 
 ### Management and automation
-- **[Deployment Automation](./deployment-automation/)** - Ansible-based provisioning
+- **[Deployment Automation](deployment-automation/bootstrap-flow.md)** - Ansible-based provisioning
   - Status: Implemented (v1.0.0)
   - Complexity: High
   - Priority: High
@@ -67,8 +67,8 @@ _(No planned features documented yet)_
 
 Cross-feature architectural decisions:
 - [ADR-0001: Seven-Partition Recovery Layout](./recovery-system/adr-0001-seven-partition-recovery-layout.md)
-- [ADR-0002: Ansible-First Automation Strategy](./deployment-automation/adr-0002-ansible-first-automation.md) *(to be created)*
-- [ADR-0003: ZFS Over LVM for Recovery System](./recovery-system/adr-0003-zfs-over-lvm.md) *(to be created)*
+- ADR-0002: Ansible-First Automation Strategy *(planned)*
+- ADR-0003: ZFS Over LVM for Recovery System *(planned)*
 
 ## Contributing
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The [v0.1 trial candidate](docs/releases/v0.1-preview.md) selects the updated Nano installer and native Kea DHCP. Host preparation checks all seven IPv4 subnets for overlap, both VM disks and the LAN link. Keep the spare port unplugged during provisioning.
+- Service images and Caddy build inputs now use the tested versions. New installations omit the legacy cutover and optional third-VM jobs from Semaphore.
+- The DNS check queries both resolvers directly over TCP and UDP and treats missing answers as failures.
+
 - AdGuard Home now runs with a small init process to clean up HTTPS health check helpers. This prevents process exhaustion during extended uptime. Applying a changed AdGuard Quadlet restarts the container and briefly interrupts DNS.
 
 ### Nano installer for new Proxmox VE 9 hosts

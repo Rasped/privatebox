@@ -54,7 +54,7 @@ This result tells you instantly that your local system is working perfectly, but
 
 ## 4. Generating a support report
 
-You should only need to use this feature if the health check shows a critical error that you cannot resolve with the [Troubleshooting Guide](../troubleshooting-guide.md).
+You should only need to use this feature if the health check shows a critical error that you cannot resolve with the [Troubleshooting Guide](../getting-started/troubleshooting-guide.md).
 
 1.  In Semaphore, run the **`Diagnostics: Generate Support Report`** task.
 2.  When the task completes, it will display a unique **Report ID** (e.g., `SR-2025-1018-B7C1`).

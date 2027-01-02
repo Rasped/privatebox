@@ -42,3 +42,30 @@ Keep the trial route unchanged. If Caddy is down, use the physical console or th
 Check the [network access rules](../advanced/network-access-rules.md) for the assigned VLAN.
 For example, clients on IoT Local have no internet access, and Guest clients cannot open the dashboard.
 See [VLAN setup](../advanced/how-to-use-vlans.md) for device placement.
+
+## When DNS stops
+
+On the Proxmox console, check the guest and the resolver separately. These checks are read-only.
+
+```sh
+qm status 100
+qm status 9000
+qm guest exec 9000 -- systemctl is-active adguard
+qm guest exec 9000 -- podman ps --format '{{.Names}} {{.Status}}'
+```
+
+From a checkout on Proxmox or a Trusted client with Bash and `dig`, run
+`bash tools/validate-dns-stack.sh`. This queries Unbound and AdGuard over TCP and UDP on port 53.
+It expects the default ad filter to return 0.0.0.0 for doubleclick.net. Customized policies may differ.
+A timeout or empty reply is a failure. The script does not use SSH or change your resolver.
+
+If only AdGuard is down, use the console to inspect its service before starting it.
+If VM 9000 is stopped unexpectedly, check storage and the VM task history before starting it.
+On a running management VM with only AdGuard stopped, run
+`qm guest exec 9000 -- systemctl start adguard.service` from Proxmox.
+If the complete VM is stopped and safe to start, use `qm start 9000` instead.
+Wait for the guest agent, rerun the checks and open the dashboard with the verified CA.
+
+The firewall handles routing and DHCP separately. Existing DNS cache entries can mask an outage.
+Use the original network for emergency internet access, then restore automatic DNS and renew the
+wired lease after repairs. Keep the router's DNS and DHCP unchanged. Record the time to recovery.

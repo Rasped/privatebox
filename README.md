@@ -1,5 +1,7 @@
 # PrivateBox
 
+**Testing v0.1?** Use the [preview candidate and checksum](docs/releases/v0.1-preview.md) for the two-VM trial. The main-branch command below can select an earlier installer.
+
 [![License: EUPL-1.2](https://img.shields.io/badge/License-EUPL--1.2-blue.svg)](https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
@@ -48,7 +50,7 @@ OPNsense routes between VLANs. Trusted clients reach the management sites throug
 
 ## System requirements
 
--   **Hardware**: A dual-NIC system with at least 8 GB RAM. Allow for a 16 GiB firewall disk, a 10 GiB management disk, at least 5 GiB free in `/var/tmp` and space for the Debian image cache.
+-   **Hardware**: A dual-NIC system with at least 8 GB RAM. Allow at least 26 GiB free on `local-lvm` for a 16 GiB firewall disk and a 10 GiB management disk, at least 5 GiB free in `/var/tmp` and space for the Debian image cache.
 -   **Software**: Proxmox VE 9.x on Debian 13 (Trixie) with [working APT sources](docs/guides/getting-started/getting-started.md#1-prerequisites).
 -   **Network**: A stable internet connection for the initial installation.
 

@@ -50,7 +50,7 @@ Older wrappers could modify the host during a dry run.
 bash quickstart.sh --dry-run
 ```
 
-The preview checks the local host only. It does not verify physical port selection.
+The preview shows the default route and the LAN selection policy. Host preparation later checks subnet overlap and the selected port. Verify the physical jacks yourself.
 Replace `nic1` with your verified spare port, then run the installer and confirm the prompt.
 
 ```bash
@@ -85,6 +85,7 @@ are separate and stored in `/etc/privatebox/opnsense/` on Proxmox.
 Disconnect the test computer and return it to its original network. Renew its lease and verify the original gateway and DNS.
 [Remove any temporary CA trust](certificate-trust.md#remove-trust). Shut down the guests and host cleanly from the console when finished.
 Disconnecting the cables leaves the installed disks and host configuration intact.
+For a missing dashboard or failed DNS lookup, see [recovery checks](troubleshooting-guide.md#when-dns-stops).
 
 If household settings change unexpectedly or you lose control of the test network, disconnect both PrivateBox cables immediately.
 Keep the existing router running, renew affected clients and verify the recorded settings before troubleshooting at the console.
