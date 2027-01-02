@@ -13,6 +13,17 @@ class TrialDefaults(unittest.TestCase):
         playbook = ROOT / "playbooks/infrastructure/proxmox-go-live.yml"
         self.assertIs(yaml.safe_load(playbook.read_text())[0]["vars"]["semaphore_exclude"], True)
 
+    def test_third_vm_is_outside_trial(self):
+        for name in ("applications-vm-1-deploy", "applications-vm-2-register-services"):
+            play = yaml.safe_load((ROOT / f"playbooks/infrastructure/{name}.yml").read_text())[0]
+            self.assertIs(play["vars"]["semaphore_exclude"], True)
+            if name.endswith("-deploy"):
+                seed = next(t for t in play["tasks"] if t["name"] == "Generate cloud-init user-data")
+                self.assertEqual(seed["copy"]["mode"], "0600")
+                self.assertTrue(seed["no_log"])
+        api = ROOT.parent / "bootstrap/lib/semaphore-api.sh"
+        self.assertNotIn("orchestrate-applications-vm.py", api.read_text())
+
     def test_default_digests_and_explicit_tags(self):
         jinja = Environment(undefined=StrictUndefined)
         for service in ("adguard", "portainer", "homer"):

@@ -5,6 +5,8 @@
   gather_facts: true
 
   vars:
+    # The optional third VM is outside the two-guest trial.
+    semaphore_exclude: true
     # Template configuration for Semaphore
     template_config:
       semaphore_environment: "privatebox-env-passwords"

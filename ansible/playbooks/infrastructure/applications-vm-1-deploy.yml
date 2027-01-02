@@ -7,6 +7,8 @@
     ANSIBLE_JINJA2_NATIVE: "True"
 
   vars:
+    # The optional third VM is outside the two-guest trial.
+    semaphore_exclude: true
     # VM configuration
     vmid: 102
     vm_name: "applications-vm"
@@ -96,14 +98,18 @@
       register: privatebox_ca_cert
 
     - name: Read PrivateBox CA private key from Proxmox
+      no_log: true
       slurp:
         src: /etc/privatebox/certs/privatebox.key
       register: privatebox_ca_key
 
     - name: Generate cloud-init user-data
+      no_log: true
       copy:
         dest: "/var/lib/vz/snippets/applications-vm-{{ vmid }}.yml"
-        mode: '0644'
+        owner: root
+        group: root
+        mode: '0600'
         content: |
           #cloud-config
           hostname: {{ vm_name }}
@@ -247,6 +253,7 @@
         timeout: 180
 
     - name: Wait for cloud-init to complete
+      no_log: true
       command: >
         sshpass -p {{ ADMIN_PASSWORD }} ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null debian@{{ services_ip }}
         "cloud-init status --wait"
@@ -255,6 +262,7 @@
       timeout: 300
 
     - name: Verify cloud-init status
+      no_log: true
       command: >
         sshpass -p {{ ADMIN_PASSWORD }} ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null debian@{{ services_ip }}
         "cloud-init status --long"
@@ -262,6 +270,7 @@
       changed_when: false
 
     - name: Verify Docker and Portainer installation
+      no_log: true
       command: >
         sshpass -p {{ ADMIN_PASSWORD }} ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null debian@{{ services_ip }}
         "docker --version && docker ps --filter 'name=portainer'"
@@ -278,22 +287,26 @@
           - "✓ SSH key generated"
 
     - name: Retrieve private key from applications VM
+      no_log: true
       command: sshpass -p {{ ADMIN_PASSWORD }} ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null debian@{{ services_ip }} "cat /home/debian/.ssh/id_ed25519"
       register: private_key_content
       changed_when: false
 
     - name: Retrieve public key from applications VM
+      no_log: true
       command: sshpass -p {{ ADMIN_PASSWORD }} ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null debian@{{ services_ip }} "cat /home/debian/.ssh/id_ed25519.pub"
       register: public_key_content
       changed_when: false
 
     - name: Save private key to temporary file
+      no_log: true
       copy:
         content: "{{ private_key_content.stdout }}"
         dest: "/tmp/applications-vm-{{ vmid }}-private-key"
         mode: '0600'
 
     - name: Read private key from file
+      no_log: true
       slurp:
         src: "/tmp/applications-vm-{{ vmid }}-private-key"
       register: private_key_file
@@ -314,6 +327,7 @@
         existing_key_id: "{{ (existing_keys.json | selectattr('name', 'equalto', 'applications-vm') | first).id | default(0) }}"
 
     - name: Register SSH key in Semaphore (using jq for proper JSON types)
+      no_log: true
       shell: |
         jq -n \
           --arg name "applications-vm" \
