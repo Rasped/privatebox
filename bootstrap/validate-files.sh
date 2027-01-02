@@ -21,6 +21,7 @@ REQUIRED_FILES=(
     "lib/phonetic-words.txt"
     "lib/semaphore-api.sh"
     "lib/opnsense_nano.py"
+    "lib/dns-failover.sh"
     "../ansible/files/opnsense/create-apikey.php"
 )
 

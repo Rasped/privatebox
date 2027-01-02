@@ -119,6 +119,47 @@ class NanoTests(unittest.TestCase):
                 with self.subTest(name), patch.dict(status, {name: value}), self.assertRaises(nano.Failure):
                     nano.configure_dhcp()
 
+    def test_dns_is_encrypted_and_ready_for_failover(self):
+        calls = []
+
+        def fake(path, payload=None, plain=False):
+            calls.append((path, payload))
+            if path.endswith("search_dot") and any(p.endswith("add_dot") for p, _ in calls):
+                rows = [dict(c["dot"], port="53" if plain else c["dot"]["port"])
+                        for p, c in calls if p.endswith("add_dot")]
+                return {"rows": rows}
+            if "/search_" in path:
+                return {"rows": []}
+            return {"result": "saved"} if payload else {"status": "OK\n\n" if "d_nat" in path else "ok"}
+
+        with patch.object(nano, "api", fake):
+            nano.configure_dns()
+        sent = {}
+        for path, payload in calls:
+            if payload:
+                sent.setdefault(path.rsplit("/", 1)[1], []).extend(payload.values())
+        # The add_forward endpoint stores unencrypted forwarders.
+        self.assertNotIn("add_forward", sent)
+        self.assertEqual({(d["server"], d["port"], d["verify"]) for d in sent["add_dot"]},
+                         {("9.9.9.9", "853", "dns.quad9.net"), ("149.112.112.112", "853", "dns.quad9.net")})
+        self.assertEqual(len(sent["add_host_override"]), 6)
+        filtering = sent["add_dnsbl"][0]["source_nets"].split(",")
+        self.assertEqual(len(filtering), 6)
+        self.assertNotIn("10.10.20.0/24", filtering)
+        redirect = sent["add_rule"][0]
+        self.assertEqual(redirect["destination"], {"network": nano.FAILOVER_ALIAS, "port": "53"})
+        self.assertEqual((redirect["target"], redirect["local-port"], redirect["pass"]), (nano.GATEWAY, "53", "pass"))
+        self.assertNotIn("opt1", redirect["interface"].split(","))
+        self.assertEqual(sent["add_item"][0]["type"], "external")
+
+        calls.clear()
+        with patch.object(nano, "api", lambda p, b=None: fake(p, b, plain=True)), \
+                self.assertRaisesRegex(nano.Failure, "Encrypted DNS"):
+            nano.configure_dns()
+        with patch.object(nano, "api", lambda p, b=None: {"rows": [{"uuid": "x"}]}), \
+                self.assertRaisesRegex(nano.Failure, "existing entries"):
+            nano.configure_dns()
+
     def test_ssh_policy_in_either_case(self):
         good = "PubkeyAuthentication yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no"
         # An accepted policy continues to the listener check, which fails on this fixture.

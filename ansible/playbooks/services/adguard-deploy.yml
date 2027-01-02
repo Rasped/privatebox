@@ -493,7 +493,7 @@
                 status_code: 200
               register: protection_result
               
-            - name: Configure upstream DNS servers (Quad9 + Unbound fallback)
+            - name: Resolve through Unbound, with encrypted Quad9 as fallback
               uri:
                 url: "https://{{ ansible_default_ipv4.address }}:{{ custom_web_port }}/control/dns_config"
                 validate_certs: no
@@ -504,14 +504,14 @@
                 body_format: json
                 body:
                   upstream_dns:
-                    - "tls://dns.quad9.net"       # Primary Quad9 DNS-over-TLS
-                    - "tls://dns11.quad9.net"     # Secondary Quad9 DNS-over-TLS
-                    - "10.10.20.1"               # Unbound fallback on OPNsense Services VLAN
-                  bootstrap_dns:
-                    - "9.9.9.9"                   # Quad9 for bootstrap
-                    - "149.112.112.112"           # Quad9 secondary for bootstrap
-                    - "1.1.1.1"                   # Cloudflare as additional bootstrap
-                  upstream_mode: "parallel"       # Query all servers in parallel for fastest response
+                    - "10.10.20.1"                # Unbound on OPNsense, which encrypts to Quad9
+                  fallback_dns:                   # Used only when Unbound does not answer
+                    - "tls://dns.quad9.net"
+                  bootstrap_dns:                  # Finds dns.quad9.net without plain DNS
+                    - "tls://9.9.9.9"
+                    - "tls://149.112.112.112"
+                  upstream_mode: "load_balance"
+                  upstream_timeout: 3
                   cache_size: 4194304            # 4MB cache
                   cache_ttl_min: 600             # Min TTL 10 minutes
                   cache_ttl_max: 86400           # Max TTL 24 hours
@@ -619,20 +619,20 @@
               debug:
                 msg: "AdGuard DNS service is {{ 'ACTIVE' if dns_port_check is succeeded else 'NOT ACTIVE' }} on port {{ adguard_dns_port }}"
 
-            - name: Test Unbound fallback connectivity
+            - name: Check that Unbound is reachable
               wait_for:
                 host: 10.10.20.1
                 port: 53
                 timeout: 5
                 msg: "Unbound DNS on OPNsense (10.10.20.1:53) is not accessible"
-              ignore_errors: true  # Continue even if Unbound is not available
+              ignore_errors: true  # The encrypted fallback still works
               register: unbound_check
 
-            - name: Display Unbound fallback status
+            - name: Display Unbound status
               debug:
                 msg: >
-                  Unbound fallback {{ 'AVAILABLE' if unbound_check is succeeded
-                  else 'NOT AVAILABLE - AdGuard will use Quad9 only' }}
+                  Unbound {{ 'AVAILABLE' if unbound_check is succeeded
+                  else 'NOT AVAILABLE - AdGuard will use its Quad9 fallback' }}
 
             - name: Get AdGuard statistics
               uri:
@@ -652,8 +652,8 @@
                   - "=========================================="
                   - "DNS Configuration Summary:"
                   - "=========================================="
-                  - "Primary DNS: Quad9 (TLS)"
-                  - "Fallback DNS: {{ 'Unbound at 10.10.20.1:53' if unbound_check is succeeded else 'Quad9 secondary' }}"
+                  - "Upstream DNS: Unbound at 10.10.20.1, encrypted to Quad9"
+                  - "Fallback DNS: Quad9 over TLS"
                   - "Blocklists: OISD Basic + Steven Black Hosts"
                   - "Ad blocking: {{ 'ACTIVE - ' + (stats_result.json.num_blocked_filtering | default(0) | string) + ' queries blocked' if stats_result.json.num_blocked_filtering is defined else 'ACTIVE' }}"
                   - "DNS queries served: {{ stats_result.json.num_dns_queries | default('N/A') }}"
@@ -676,7 +676,7 @@
             content: |
               [Resolve]
               DNS=10.10.20.10
-              FallbackDNS=9.9.9.9
+              FallbackDNS=10.10.20.1
               Domains=~.
             dest: /etc/systemd/resolved.conf.d/adguard.conf
             mode: '0644'

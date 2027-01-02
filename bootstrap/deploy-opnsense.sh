@@ -324,6 +324,8 @@ connect_vm() {
     check_lan_disconnected
     report "Configuring DHCP on the six client networks."
     helper dhcp
+    report "Configuring encrypted DNS and failover."
+    helper dns
     [[ $(qm status "$VMID") == "status: running" ]] || fail "Firewall stopped."
     check_vm
 }

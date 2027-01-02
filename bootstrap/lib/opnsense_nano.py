@@ -58,6 +58,12 @@ def authorize(user, public, source):
 DHCP_POOLS = (("lan", 10, 200), ("opt2", 30, 120), ("opt3", 40, 200),
               ("opt4", 50, 200), ("opt5", 60, 150), ("opt6", 70, 150))
 UPDATE_LOG = "/root/privatebox-update.log"
+ADGUARD = "10.10.20.10"
+NAMES = ("privatebox", "adguard", "opnsense", "portainer", "semaphore", "proxmox")
+# Unbound checks these certificate names. Plain DNS is never used for client lookups.
+RESOLVERS = (("9.9.9.9", "dns.quad9.net"), ("149.112.112.112", "dns.quad9.net"))
+FAILOVER_ALIAS = "privatebox_dns_failover"
+FAILOVER_HOOK = "/usr/local/etc/rc.syshook.d/start/95-privatebox-dns"
 
 
 def networks(root):
@@ -342,6 +348,8 @@ def verify_console(console, final):
         require((STATE / "known_hosts").read_text() == record, "Firewall identity changed")
         expected = f'from="{TRUSTED}",restrict ' + (STATE / "trusted.pub").read_text().strip()
         require(console.run("cat /root/.ssh/authorized_keys") == expected, "Trusted key handoff failed")
+        require(console.run("pgrep -f 95-privatebox-dns | wc -l").strip() not in ("", "0"),
+                "DNS failover watcher is not running")
         (STATE / "bootstrap").unlink()
     else:
         (STATE / "known_hosts").write_text(record)
@@ -357,6 +365,14 @@ def ssh(cmd, data=b""):
                    "root@"+GATEWAY, cmd, data=data)
 
 
+def install_failover():
+    """Add the watcher over the pinned channel. It starts with the next firewall boot."""
+    script = (Path(__file__).with_name("dns-failover.sh")).read_bytes()
+    ssh(f"/bin/sh -c 'umask 022 && cat > {FAILOVER_HOOK} && chmod 755 {FAILOVER_HOOK}'", script)
+    require(ssh(f"sha256 -q {FAILOVER_HOOK}").strip() == hashlib.sha256(script).hexdigest().encode(),
+            "DNS failover script was not installed")
+
+
 def transition(php):
     require(ssh("hostname").strip() == b"OPNsense.internal", "Unexpected SSH target")
     print("Creating firewall API credentials over pinned SSH", flush=True)
@@ -368,6 +384,7 @@ def transition(php):
     pin = ssh("openssl s_client -connect 10.10.20.1:443 </dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER")
     require(len(pin) > 40, "Cannot pin the firewall API")
     (STATE / "api.pin").write_text("sha256//"+base64.b64encode(hashlib.sha256(pin).digest()).decode())
+    install_failover()
     active = ssh("cat /conf/config.xml")
     updated = handoff(active, (STATE / "trusted.pub").read_text())
     digest = hashlib.sha256(updated).hexdigest().encode()
@@ -423,6 +440,49 @@ def configure_dhcp():
     require(api("dnsmasq/service/status").get("status") != "running", "Unexpected second DHCP server")
 
 
+def configure_dns():
+    """Encrypt Unbound's lookups and prepare it to answer clients while AdGuard is down."""
+    def save(path, kind, **values):
+        result = api(path, {kind: values})
+        require(result.get("result") == "saved", f"Cannot save {path}")
+
+    for path in ("unbound/settings/search_dot", "unbound/settings/search_forward", "unbound/settings/search_host_override",
+                 "unbound/settings/search_dnsbl", "firewall/d_nat/search_rule"):
+        rows = [row for row in api(path).get("rows", []) if not row.get("is_automatic")]
+        require(rows == [], f"Unexpected existing entries in {path}")
+    for server, name in RESOLVERS:
+        # add_forward accepts the same fields but silently stores an unencrypted forwarder.
+        save("unbound/settings/add_dot", "dot", enabled="1", domain="", server=server,
+             port="853", verify=name, description="PrivateBox encrypted DNS")
+    rows = api("unbound/settings/search_dot").get("rows", [])
+    require({(row.get("server"), row.get("verify"), row.get("port")) for row in rows} ==
+            {(server, name, "853") for server, name in RESOLVERS}, "Encrypted DNS readback failed")
+    for name in NAMES:
+        save("unbound/settings/add_host_override", "host", enabled="1", hostname=name, domain="lan",
+             rr="A", server=ADGUARD, description="PrivateBox")
+    # The same two lists as AdGuard. AdGuard queries from Services. Leaving that network out keeps its own allowed sites working.
+    clients = ",".join(f"10.10.{tag}.0/24" for _, tag, _ in DHCP_POOLS)
+    save("unbound/settings/add_dnsbl", "blocklist", enabled="1", type="oisd0,sb", source_nets=clients,
+         description="PrivateBox failover filtering")
+    require(api("unbound/service/reconfigure", {}).get("status") == "ok", "Cannot apply encrypted DNS")
+    # A failed list download must not stop installation. The daily job tries again.
+    api("unbound/service/dnsbl", {})
+    save("cron/settings/add_job", "job", enabled="1", minutes="25", hours="4", days="*", months="*", weekdays="*",
+         command="unbound dnsbl", description="PrivateBox failover filtering")
+    require(api("cron/service/reconfigure", {}).get("status") == "ok", "Cannot schedule the blocklist update")
+
+    save("firewall/alias/add_item", "alias", enabled="1", name=FAILOVER_ALIAS, type="external",
+         description="Filled by the PrivateBox DNS watcher while AdGuard is down")
+    require(api("firewall/alias/reconfigure", {}).get("status") == "ok", "Cannot apply the failover alias")
+    # pass covers only the redirected DNS connection. Filter rules stay unchanged.
+    save("firewall/d_nat/add_rule", "rule", **{
+        "interface": ",".join(row[0] for row in DHCP_POOLS), "ipprotocol": "inet", "protocol": "tcp/udp",
+        "destination": {"network": FAILOVER_ALIAS, "port": "53"}, "target": GATEWAY, "local-port": "53",
+        "pass": "pass", "natreflection": "disable", "descr": "PrivateBox DNS failover"})
+    require(api("firewall/d_nat/apply", {}).get("status", "").strip().lower() == "ok",
+            "Cannot apply the failover redirect")
+
+
 def main(action, vmid, directory, *args):
     os.umask(0o077)
     work = Path(directory)
@@ -434,6 +494,8 @@ def main(action, vmid, directory, *args):
         api_check()
     elif action == "dhcp":
         configure_dhcp()
+    elif action == "dns":
+        configure_dns()
     else:
         require(action in ("import", "pin", "update", "final"), "Unknown provisioning step")
         password = "opnsense" if action == "import" else (STATE / "console").read_text()
