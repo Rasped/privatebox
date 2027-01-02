@@ -4,7 +4,7 @@ set -euo pipefail
 
 readonly REPO_URL="https://github.com/Rasped/privatebox"
 # Pin the bootstrap snapshot independently of the moving development branch.
-readonly DEFAULT_COMMIT="afad71e3889b0bc2620c6fd80d19afdf60685a85"
+readonly DEFAULT_COMMIT="df9708caf952a4e50e4bcc651f218f7c45d7019e"
 readonly APT_GUIDE="https://pve.proxmox.com/wiki/Package_Repositories"
 
 dry_run=false
